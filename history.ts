@@ -23,9 +23,19 @@ export type ChangeEntry = {
   note?: string;
 };
 
+export type ChangeTargetFilter = {
+  accountId: string;
+  clientLogin?: string | null;
+  campaignIds?: number[];
+};
+
 export type ChangeFilter = {
   accountId?: string;
+  clientLogin?: string | null;
   since?: string;
+  until?: string;
+  campaignIds?: number[];
+  targets?: ChangeTargetFilter[];
   source?: ChangeSource;
   limit?: number;
   before?: { at: string; id: number };
@@ -116,9 +126,54 @@ export function listChanges(
     where.push("account_id = ?");
     params.push(filter.accountId);
   }
+  if (filter.clientLogin !== undefined) {
+    if (filter.clientLogin === null) {
+      where.push("client_login IS NULL");
+    } else {
+      where.push("client_login = ?");
+      params.push(filter.clientLogin);
+    }
+  }
   if (filter.since !== undefined) {
     where.push("at >= ?");
     params.push(filter.since);
+  }
+  if (filter.until !== undefined) {
+    where.push("at <= ?");
+    params.push(filter.until);
+  }
+  if (filter.campaignIds !== undefined) {
+    if (filter.campaignIds.length === 0) return [];
+    const placeholders = filter.campaignIds.map(() => "?").join(", ");
+    where.push(`campaign_id IN (${placeholders})`);
+    params.push(...filter.campaignIds);
+  }
+  if (filter.targets !== undefined) {
+    if (filter.targets.length === 0) return [];
+    const orClauses: string[] = [];
+    for (const target of filter.targets) {
+      if (target.campaignIds !== undefined && target.campaignIds.length === 0) {
+        continue;
+      }
+      const parts: string[] = ["account_id = ?"];
+      params.push(target.accountId);
+      if (target.clientLogin !== undefined) {
+        if (target.clientLogin === null) {
+          parts.push("client_login IS NULL");
+        } else {
+          parts.push("client_login = ?");
+          params.push(target.clientLogin);
+        }
+      }
+      if (target.campaignIds !== undefined) {
+        const placeholders = target.campaignIds.map(() => "?").join(", ");
+        parts.push(`campaign_id IN (${placeholders})`);
+        params.push(...target.campaignIds);
+      }
+      orClauses.push(`(${parts.join(" AND ")})`);
+    }
+    if (orClauses.length === 0) return [];
+    where.push(`(${orClauses.join(" OR ")})`);
   }
   if (filter.source !== undefined) {
     where.push("source = ?");

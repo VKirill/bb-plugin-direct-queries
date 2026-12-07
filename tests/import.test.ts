@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { ZodError } from "zod";
+import Database from "better-sqlite3";
+import { applyMigrations } from "../db.ts";
+import {
+  getClient,
+  listClientProjects,
+} from "../src/modules/clients/index.ts";
 import type { Project, Settings } from "../model.ts";
 import type { Store } from "../runner.ts";
 import { importConfig } from "../server.ts";
@@ -63,5 +69,37 @@ describe("importConfig", () => {
     await expect(importConfig(store, { projects: [bad] })).rejects.toBeInstanceOf(ZodError);
     expect(await store.get("projects")).toEqual(beforeProjects);
     expect(await store.get("settings")).toEqual(beforeSettings);
+  });
+
+  it("imports optional clients and links into SQLite when db is provided", async () => {
+    const store = new MemStore();
+    const db = new Database(":memory:");
+    applyMigrations(db);
+
+    const nowIso = "2026-04-01T00:00:00.000Z";
+    const result = await importConfig(
+      store,
+      {
+        projects: fixtureProjects(),
+        clients: [
+          {
+            id: "acme",
+            name: "Acme Corp",
+            status: "active",
+            directCampaignIds: [],
+            links: {},
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          },
+        ],
+        links: [{ clientId: "acme", projectId: "alpha", linkedAt: nowIso }],
+      },
+      db,
+    );
+
+    expect(result.importedClients).toEqual(["acme"]);
+    expect(getClient(db, "acme")?.name).toBe("Acme Corp");
+    expect(listClientProjects(db, "acme").map((l) => l.projectId)).toContain("alpha");
+    db.close();
   });
 });

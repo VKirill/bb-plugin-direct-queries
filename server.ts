@@ -17,6 +17,7 @@ import {
 } from "./model.ts";
 import { seedProjects, seedSettings } from "./seed.ts";
 import { addDays, moscowParts } from "./slots.ts";
+import { moscowDayStartIso, moscowRange } from "./src/shared/moscow-range.ts";
 import { morningLine } from "./ledger.ts";
 import {
   cacheGet,
@@ -58,6 +59,38 @@ import { recommendationText, runAnalytics, type Recommendation, type Summary } f
 import { en } from "./i18n.ts";
 import { createOhmyClient, ohmyDirectTransport } from "./ohmyseo.ts";
 import { createSheetsClient } from "./sheets.ts";
+import {
+  appendClientAudit,
+  attachProject,
+  clientProjectLinkSchema,
+  clientSchema,
+  clientsRpcContract,
+  createClient,
+  createClientsRpcHandlers,
+  getClient,
+  getProjectClientId,
+  listClientProjects,
+  listClients,
+  migrateProjectsToClients,
+  runClientCli,
+  updateClient,
+} from "./src/modules/clients/index.ts";
+import {
+  WORKLOG_MIGRATIONS,
+  worklogRpcContract,
+  createWorklogRpcHandlers,
+} from "./src/modules/worklog/index.ts";
+import {
+  hypothesesRpcContract,
+  createHypothesesRpcHandlers,
+  type DirectMetricsPort,
+} from "./src/modules/hypotheses/index.ts";
+import {
+  metrikaRpcContract,
+  createMetrikaRpcHandlers,
+  createMetrikaService,
+  mapMetrikaError,
+} from "./src/modules/metrika/index.ts";
 import { createJudge } from "./judge.ts";
 import { createSerp } from "./serp.ts";
 import { applyLibrarySync, planLibrarySync, phrase } from "./library.ts";
@@ -67,12 +100,15 @@ import { suggestPhrases } from "./negatives.ts";
 const importPayloadSchema = z.object({
   projects: z.array(projectSchema),
   settings: settingsSchema.optional(),
+  clients: z.array(clientSchema).optional(),
+  links: z.array(clientProjectLinkSchema).optional(),
 });
 
 export async function importConfig(
   store: Store,
   json: unknown,
-): Promise<{ imported: string[] }> {
+  db?: Parameters<typeof listClients>[0],
+): Promise<{ imported: string[]; importedClients: string[] }> {
   const parsed = importPayloadSchema.parse(json);
   const current = (await store.get<Project[]>("projects")) ?? [];
   const incoming = new Map(parsed.projects.map((p) => [p.id, p]));
@@ -90,7 +126,31 @@ export async function importConfig(
   }
   await store.set("projects", next);
   if (parsed.settings !== undefined) await store.set("settings", parsed.settings);
-  return { imported: parsed.projects.map((p) => p.id) };
+
+  const importedClients: string[] = [];
+  if (db) {
+    if (parsed.clients) {
+      for (const c of parsed.clients) {
+        if (getClient(db, c.id)) {
+          updateClient(db, c.id, c, { actor: "cli:import" });
+        } else {
+          createClient(db, c, { actor: "cli:import" });
+        }
+        importedClients.push(c.id);
+      }
+    }
+    if (parsed.links) {
+      const mergedProjectIds = new Set(next.map((p) => p.id));
+      for (const link of parsed.links) {
+        if (getClient(db, link.clientId) && mergedProjectIds.has(link.projectId)) {
+          attachProject(db, link.clientId, link.projectId, { actor: "cli:import" });
+        }
+      }
+    }
+    migrateProjectsToClients(db, next);
+  }
+
+  return { imported: parsed.projects.map((p) => p.id), importedClients };
 }
 
 const accountPublicSchema = z.object({
@@ -144,7 +204,10 @@ export const rpcContract = defineRpcContract({
     output: z.unknown(),
   },
   "projects.list": { input: z.null(), output: z.array(projectSchema) },
-  "projects.save": { input: z.object({ project: projectSchema }), output: projectSchema },
+  "projects.save": {
+    input: z.object({ project: projectSchema, clientId: z.string().optional() }),
+    output: projectSchema,
+  },
   "projects.setEnabled": {
     input: z.object({
       projectId: z.string(),
@@ -202,6 +265,8 @@ export const rpcContract = defineRpcContract({
     input: z.object({
       accountId: z.string(),
       clientLogin: z.string().optional(),
+      clientId: z.string().optional(),
+      campaignIds: z.array(z.number().int().positive()).optional(),
       from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       goals: z.array(z.number().int().positive()).max(100).optional(),
@@ -233,7 +298,19 @@ export const rpcContract = defineRpcContract({
   history: {
     input: z.object({
       accountId: z.string().optional(),
+      clientLogin: z.string().nullable().optional(),
       since: z.string().optional(),
+      until: z.string().optional(),
+      campaignIds: z.array(z.number().int()).optional(),
+      targets: z
+        .array(
+          z.object({
+            accountId: z.string(),
+            clientLogin: z.string().nullable().optional(),
+            campaignIds: z.array(z.number().int()).optional(),
+          }),
+        )
+        .optional(),
       source: z.enum(["job", "rpc", "cli", "agent", "direct"]).optional(),
       limit: z.number().int().min(1).max(1000).optional(),
       before: z.object({ at: z.string(), id: z.number().int() }).optional(),
@@ -628,6 +705,12 @@ export default async function plugin(bb: BbPluginApi) {
     );
     return p;
   };
+  await serial(async () => {
+    const startupProjects = await store.get<Project[]>("projects");
+    if (startupProjects?.length) {
+      migrateProjectsToClients(db, startupProjects);
+    }
+  });
 
   const projects = async (): Promise<Project[]> =>
     (await store.get<Project[]>("projects")) ?? [];
@@ -665,6 +748,10 @@ export default async function plugin(bb: BbPluginApi) {
       updated_at: new Date().toISOString(),
     });
     await saveProjects(list);
+    const clientId = getProjectClientId(db, projectId);
+    if (clientId) {
+      updateClient(db, clientId, { profile: p.pipeline.profile }, { actor: "rpc:passportSet" });
+    }
     return passportViewOf(p);
   };
 
@@ -704,25 +791,78 @@ export default async function plugin(bb: BbPluginApi) {
   const analyticsFor = async (input: {
     accountId: string;
     clientLogin?: string;
+    clientId?: string;
+    campaignIds?: number[];
     from: string;
     to: string;
     goals?: number[];
   }) => {
     if (input.from > input.to) throw new Error("badPeriod");
-    const key = JSON.stringify([
+    const clientRecord = input.clientId ? getClient(db, input.clientId) : undefined;
+    if (input.clientId && !clientRecord) throw new Error("clientMissing");
+    if (clientRecord) {
+      if (!clientRecord.directAccountId) throw new Error("directBindingMissing");
+      if (input.accountId !== clientRecord.directAccountId) {
+        throw new Error("clientBindingConflict");
+      }
+      if (input.clientLogin && input.clientLogin !== clientRecord.directClientLogin) {
+        throw new Error("clientBindingConflict");
+      }
+    }
+    const effectiveClientLogin = clientRecord ? clientRecord.directClientLogin : input.clientLogin;
+    const nameNeedle = clientRecord?.campaignNameContains?.trim().toLowerCase() || undefined;
+    const baseCampaignIds = clientRecord?.campaignIds?.length
+      ? clientRecord.campaignIds
+      : input.campaignIds;
+    const keyParts: unknown[] = [
       input.accountId,
-      input.clientLogin ?? "",
+      effectiveClientLogin ?? "",
       input.from,
       input.to,
       input.goals ?? "auto",
-    ]);
+      baseCampaignIds ?? "all",
+      nameNeedle ?? "",
+    ];
+    if (input.clientId) keyParts.push(input.clientId);
+    const key = JSON.stringify(keyParts);
     const hit = cacheGet<unknown>(db, "analytics", key, Date.now());
     if (hit !== undefined) return hit;
-    const result = await runAnalytics(await directFor(input.accountId, input.clientLogin), {
+    const direct = await directFor(input.accountId, effectiveClientLogin);
+    let effectiveCampaignIds = baseCampaignIds;
+    if (nameNeedle) {
+      const campaigns = await direct.campaigns();
+      const nameMatched = campaigns
+        .filter((c) => c.Name.toLowerCase().includes(nameNeedle))
+        .map((c) => c.Id);
+      if (effectiveCampaignIds) {
+        const nameSet = new Set(nameMatched);
+        effectiveCampaignIds = effectiveCampaignIds.filter((id) => nameSet.has(id));
+      } else {
+        effectiveCampaignIds = nameMatched;
+      }
+    }
+    const base = await runAnalytics(direct, {
       from: input.from,
       to: input.to,
       goals: input.goals,
+      campaignIds: effectiveCampaignIds,
     });
+    let result: unknown = base;
+    if (input.clientId) {
+      const client = clientRecord ?? getClient(db, input.clientId);
+      if (client?.metrikaAccountId && client?.metrikaCounterId) {
+        try {
+          const goalNames = await metrikaService.goalNames(
+            client.metrikaAccountId,
+            client.metrikaCounterId,
+          );
+          result = { ...base, goalNames };
+        } catch (err) {
+          const mapped = mapMetrikaError(err);
+          result = { ...base, goalNamesError: mapped.code };
+        }
+      }
+    }
     cacheSet(db, "analytics", key, result, Date.now() + 30 * 60_000);
     return result;
   };
@@ -919,22 +1059,168 @@ export default async function plugin(bb: BbPluginApi) {
   });
 
   bb.rpc.register({ analytics }, {
-    analytics: (input) => analyticsFor(input),
+    analytics: (input) => serial(() => analyticsFor(input)),
   });
 
+  bb.rpc.register(
+    clientsRpcContract,
+    createClientsRpcHandlers(db, serial, {
+      overview: (days) => runner.overview(days),
+      getAccount: (accountId) => getAccount(db, accountId),
+      analyticsFor: (input) =>
+        analyticsFor(input) as Promise<{
+          summary: { cost: number; clicks: number; conversions: number; cpa: number | null };
+        }>,
+      loadProjects: () => projects(),
+      metrika: {
+        listCounters: (accountId) => metrikaService.listCounters(accountId),
+        listGoals: (accountId, counterId) => metrikaService.listGoals(accountId, counterId),
+      },
+      now: deps.now,
+    }),
+  );
+  bb.rpc.register(worklogRpcContract, createWorklogRpcHandlers(db, serial, projects));
+
+  const directMetrics: DirectMetricsPort = async ({
+    binding,
+    from,
+    to,
+    campaignIds,
+  }) => {
+    const client = await directFor(binding.accountId, binding.clientLogin);
+    const result = await runAnalytics(client, { from, to });
+    const nameNeedle = binding.campaignNameContains?.trim().toLowerCase() || undefined;
+    if (campaignIds !== undefined || nameNeedle) {
+      const idSet = campaignIds !== undefined ? new Set(campaignIds) : undefined;
+      const filtered = result.summary.byCampaign.filter((c) => {
+        if (idSet && !idSet.has(c.campaignId)) return false;
+        if (nameNeedle && !c.campaignName.toLowerCase().includes(nameNeedle)) return false;
+        return true;
+      });
+      const cost = filtered.reduce((s, c) => s + c.cost, 0);
+      const clicks = filtered.reduce((s, c) => s + c.clicks, 0);
+      const impressions = filtered.reduce((s, c) => s + c.impressions, 0);
+      const conversions = filtered.reduce((s, c) => s + c.conversions, 0);
+      return {
+        cost,
+        clicks,
+        impressions,
+        conversions,
+        cpa: conversions > 0 ? cost / conversions : null,
+        ctr: impressions > 0 ? (clicks / impressions) * 100 : null,
+      };
+    }
+    return {
+      cost: result.summary.totals.cost,
+      clicks: result.summary.totals.clicks,
+      impressions: result.summary.totals.impressions,
+      conversions: result.summary.totals.conversions,
+      cpa: result.summary.totals.cpa,
+      ctr: result.summary.totals.ctr,
+    };
+  };
+  const metrikaMetrics = async ({
+    binding,
+    from,
+    to,
+  }: {
+    binding: { accountId: string; counterId: number; goalIds?: number[] };
+    from: string;
+    to: string;
+  }) => {
+    const s = await metrikaService.getSummary({
+      accountId: binding.accountId,
+      counterId: binding.counterId,
+      from,
+      to,
+      ...(binding.goalIds?.length ? { goalIds: binding.goalIds } : {}),
+    });
+    return {
+      visits: s.visits,
+      conversions: s.conversions,
+      bounceRate: s.bounceRate,
+    };
+  };
+
+  bb.rpc.register(
+    hypothesesRpcContract,
+    createHypothesesRpcHandlers(db, serial, { directMetrics, metrikaMetrics }),
+  );
+  const metrikaService = createMetrikaService({
+    db,
+    getAccount: deps.getAccount,
+    ensureFresh: deps.ensureFresh,
+    saveAccount: deps.saveAccount,
+    now: deps.now,
+  });
+  bb.rpc.register(metrikaRpcContract, createMetrikaRpcHandlers(metrikaService, serial));
+
   bb.rpc.register(mainRpcContract, {
-    overview: ({ days }) => serial(() => runner.overview(days)),
-    "projects.list": async () => {
-      await ensureSeed();
-      return projects();
-    },
-    "projects.save": ({ project }) =>
+    overview: ({ days }) =>
       serial(async () => {
+        const ov = await runner.overview(days);
+        return {
+          ...ov,
+          projects: ov.projects.map((p) => {
+            const clientId = getProjectClientId(db, p.projectId);
+            const client = clientId ? getClient(db, clientId) : null;
+            return {
+              ...p,
+              ...(clientId ? { clientId } : {}),
+              ...(client ? { clientTitle: client.name } : {}),
+            };
+          }),
+        };
+      }),
+    "projects.list": () =>
+      serial(async () => {
+        await ensureSeed();
+        const list = await projects();
+        if (list.length) {
+          migrateProjectsToClients(db, list);
+        }
+        return list;
+      }),
+    "projects.save": ({ project, clientId }) =>
+      serial(async () => {
+        if (
+          clientId &&
+          !db.prepare("SELECT 1 FROM clients WHERE id = ?").get(clientId)
+        ) {
+          throw new Error(`Client not found: ${clientId}`);
+        }
         const list = await projects();
         const i = list.findIndex((p) => p.id === project.id);
+        const prev = i === -1 ? undefined : list[i];
         if (i === -1) list.push(project);
         else list[i] = project;
         await saveProjects(list);
+        if (clientId) {
+          attachProject(db, clientId, project.id, { actor: "rpc:projects.save" });
+        } else if (!getProjectClientId(db, project.id)) {
+          migrateProjectsToClients(db, [project]);
+        }
+        const linkedClientId = clientId ?? getProjectClientId(db, project.id);
+        if (linkedClientId) {
+          const summarizeProject = (p: Project) =>
+            JSON.stringify({
+              id: p.id,
+              title: p.title,
+              enabled: p.enabled,
+              kind: p.pipeline ? "pipeline" : "legacy",
+              ...(p.pipeline?.accountId ? { accountId: p.pipeline.accountId } : {}),
+              ...(p.pipeline?.clientLogin ? { clientLogin: p.pipeline.clientLogin } : {}),
+            });
+          appendClientAudit(db, {
+            clientId: linkedClientId,
+            at: new Date().toISOString(),
+            action: "project.saved",
+            actor: "rpc:projects.save",
+            field: "project",
+            before: prev ? summarizeProject(prev) : undefined,
+            after: summarizeProject(project),
+          });
+        }
         return project;
       }),
     "projects.setEnabled": ({ projectId, jobId, enabled }) =>
@@ -950,6 +1236,17 @@ export default async function plugin(bb: BbPluginApi) {
           j.enabled = enabled;
         }
         await saveProjects(list);
+        const linkedClientId = getProjectClientId(db, projectId);
+        if (linkedClientId) {
+          appendClientAudit(db, {
+            clientId: linkedClientId,
+            at: new Date().toISOString(),
+            action: "project.toggled",
+            actor: "rpc:projects.setEnabled",
+            field: jobId ? `job.${jobId}.enabled` : "project.enabled",
+            after: String(enabled),
+          });
+        }
         return true;
       }),
     "ledger.list": ({ projectId, day, limit }) =>
@@ -1061,12 +1358,18 @@ export default async function plugin(bb: BbPluginApi) {
         name: "stats",
         summary: "Show spend, clicks, conversions and CPA of a Direct account",
         usage:
-          "bb direct-queries stats <account> --from YYYY-MM-DD --to YYYY-MM-DD [--client-login L] [--goals id,id] [--json]",
+          "bb direct-queries stats <account> --from YYYY-MM-DD --to YYYY-MM-DD [--client-login L] [--client <id>] [--goals id,id] [--json]",
       },
       {
         name: "history",
         summary: "List recorded changes of Direct accounts",
-        usage: "bb direct-queries history [<account>] [--since YYYY-MM-DD] [--json]",
+        usage:
+          "bb direct-queries history [<account>] [--client-login L] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]",
+      },
+      {
+        name: "client",
+        summary: "Manage clients, briefs, work logs, and hypotheses",
+        usage: "bb direct-queries client <list|brief|work|hypothesis> ...",
       },
     ],
     run: async (argv) => {
@@ -1125,11 +1428,23 @@ export default async function plugin(bb: BbPluginApi) {
           }
           case "history": {
             const sinceI = argv.indexOf("--since");
-            const since = sinceI === -1 ? undefined : argv[sinceI + 1];
+            const rawSince = sinceI === -1 ? undefined : argv[sinceI + 1];
+            const since =
+              rawSince && /^\d{4}-\d{2}-\d{2}$/.test(rawSince)
+                ? moscowDayStartIso(rawSince)
+                : rawSince;
+            const untilI = argv.indexOf("--until");
+            const rawUntil = untilI === -1 ? undefined : argv[untilI + 1];
+            const until =
+              rawUntil && /^\d{4}-\d{2}-\d{2}$/.test(rawUntil)
+                ? new Date(moscowRange(rawUntil, rawUntil).endExclusiveMs - 1).toISOString()
+                : rawUntil;
+            const loginI = argv.indexOf("--client-login");
+            const clientLogin = loginI === -1 ? undefined : argv[loginI + 1];
             const positional: string[] = [];
             for (let i = 1; i < argv.length; i += 1) {
               const a = argv[i];
-              if (a === "--since" || a === "--actor") {
+              if (a === "--since" || a === "--until" || a === "--client-login" || a === "--actor") {
                 i += 1;
                 continue;
               }
@@ -1141,7 +1456,9 @@ export default async function plugin(bb: BbPluginApi) {
             for (;;) {
               const page = listChanges(db, {
                 accountId: positional[0],
+                clientLogin,
                 since,
+                until,
                 limit: 1000,
                 before,
               });
@@ -1198,7 +1515,7 @@ export default async function plugin(bb: BbPluginApi) {
             if (!file) return { exitCode: 1, stderr: "usage: bb direct-queries import <file>" };
             const json: unknown = JSON.parse(await readFile(file, "utf8"));
             try {
-              const { imported } = await importConfig(store, json);
+              const { imported } = await serial(() => importConfig(store, json, db));
               return {
                 exitCode: 0,
                 stdout: `imported ${imported.length} projects: ${imported.join(", ")}`,
@@ -1215,9 +1532,16 @@ export default async function plugin(bb: BbPluginApi) {
           }
           case "export": {
             await ensureSeed();
+            const allClients = listClients(db);
+            const links = allClients.flatMap((c) => listClientProjects(db, c.id));
             return {
               exitCode: 0,
-              stdout: JSON.stringify({ projects: await projects(), settings: await settings() }),
+              stdout: JSON.stringify({
+                projects: await projects(),
+                settings: await settings(),
+                clients: allClients,
+                links,
+              }),
             };
           }
           case "passport": {
@@ -1277,7 +1601,7 @@ export default async function plugin(bb: BbPluginApi) {
           }
           case "stats": {
             const usage =
-              "bb direct-queries stats <account> --from YYYY-MM-DD --to YYYY-MM-DD [--client-login L] [--goals id,id] [--json]";
+              "bb direct-queries stats <account> --from YYYY-MM-DD --to YYYY-MM-DD [--client-login L] [--client <id>] [--goals id,id] [--json]";
             const accountArg = argv[1];
             const fromI = argv.indexOf("--from");
             const toI = argv.indexOf("--to");
@@ -1292,6 +1616,8 @@ export default async function plugin(bb: BbPluginApi) {
             }
             const loginI = argv.indexOf("--client-login");
             const clientLogin = loginI === -1 ? undefined : argv[loginI + 1];
+            const clientI = argv.indexOf("--client");
+            const clientId = clientI === -1 ? undefined : argv[clientI + 1];
             const goalsI = argv.indexOf("--goals");
             let goals: number[] | undefined;
             if (goalsI !== -1) {
@@ -1306,13 +1632,29 @@ export default async function plugin(bb: BbPluginApi) {
               (a) => a.id === accountArg || a.login === accountArg,
             );
             if (!account) return { exitCode: 1, stderr: "accountMissing" };
-            const result = (await analyticsFor({
-              accountId: account.id,
-              clientLogin,
-              from,
-              to,
-              goals,
-            })) as { summary: Summary; recommendations: Recommendation[] };
+            let effectiveLogin = clientLogin;
+            if (clientId) {
+              const clientRecord = getClient(db, clientId);
+              if (!clientRecord) return { exitCode: 1, stderr: "clientMissing" };
+              if (!clientRecord.directAccountId) return { exitCode: 1, stderr: "directBindingMissing" };
+              if (account.id !== clientRecord.directAccountId) {
+                return { exitCode: 1, stderr: "clientBindingConflict" };
+              }
+              if (clientLogin && clientLogin !== clientRecord.directClientLogin) {
+                return { exitCode: 1, stderr: "clientBindingConflict" };
+              }
+              effectiveLogin = clientRecord.directClientLogin;
+            }
+            const result = (await serial(() =>
+              analyticsFor({
+                accountId: account.id,
+                clientLogin: effectiveLogin,
+                clientId,
+                from,
+                to,
+                goals,
+              }),
+            )) as { summary: Summary; recommendations: Recommendation[] };
             if (argv.includes("--json")) return { exitCode: 0, stdout: JSON.stringify(result) };
             const money = (v: number) => v.toFixed(2);
             const cpa = (v: number | null) => (v === null ? "—" : `${money(v)} ₽`);
@@ -1326,11 +1668,24 @@ export default async function plugin(bb: BbPluginApi) {
             ];
             return { exitCode: 0, stdout: lines.join("\n") };
           }
+          case "client": {
+            return runClientCli(argv.slice(1), {
+              db,
+              serial,
+              loadProjects: projects,
+              getAccount: (id) => getAccount(db, id),
+              directClientFor,
+              metrika: metrikaService,
+              overview: (days?: number) => runner.overview(days ?? 7),
+              directMetrics,
+              metrikaMetrics,
+            });
+          }
           default:
             return {
               exitCode: 0,
               stdout:
-                "bb direct-queries status [--json] | run <project> <job> [--date D] | pipeline run <project> [--date D] [--dry-run] | enable|disable <project> [job] | morning [--dry-run|--send] | import <file> | export | passport get <project> [--json] | passport set <project> --file <path> | stats <account> --from D --to D [--client-login L] [--goals id,id] [--json] | history [<account>] [--since D] [--json]",
+                "bb direct-queries status [--json] | run <project> <job> [--date D] | pipeline run <project> [--date D] [--dry-run] | enable|disable <project> [job] | morning [--dry-run|--send] | import <file> | export | passport get <project> [--json] | passport set <project> --file <path> | stats <account> --from D --to D [--client-login L] [--goals id,id] [--json] | history [<account>] [--since D] [--json] | client <list|brief|work|hypothesis> ...",
             };
         }
       } catch (e) {

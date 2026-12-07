@@ -1,28 +1,48 @@
 ---
 name: direct-panel
-description: Use for any Yandex Direct task in BB — accounts, statistics and conversions, change history, project passport, negatives, RSYA placements, bids, keyword growth and schedules of the «Панель Яндекс Директ» plugin (plugin id and CLI name stay `direct-queries`).
+description: Use for any Yandex Direct or client-management task in BB — clients, client briefs, work logs, hypotheses, Metrika read-only counters/goals, accounts, statistics and conversions, change history, project passport, negatives, RSYA placements, bids, keyword growth and schedules of the «Панель Яндекс Директ» plugin (plugin id and CLI name stay `direct-queries`).
 ---
 
 # Direct panel
 
-«Панель Яндекс Директ» (plugin id `direct-queries`, CLI `bb direct-queries`) runs Yandex Direct account data, analytics, change history, search-query judging, negative keywords, RSYA placements, search bids and keyword growth on a schedule, and writes results to the project's Google Sheet. Everything below is what the merged code actually does — check `server.ts` and `model.ts` when in doubt.
+«Панель Яндекс Директ» (plugin id `direct-queries`, CLI `bb direct-queries`) is a client-management cabinet for Yandex Direct marketers and AI agents. It organizes work around **clients** (with background dossier, contacts, links, notes, work logs, hypotheses, Direct & Metrika connections, and 0..N automation projects), while running scheduled search-query judging, negative keywords, RSYA placements, search bids, keyword growth, and Google Sheets sync. Everything below reflects the merged codebase — check `server.ts` and `model.ts` when in doubt.
 
-## Accounts
+## UI structure
 
-- Two sources. **Yandex OAuth**: the owner connects an account in the panel («Войти через Яндекс»); the plugin stores login, tokens and whether the account is an agency. **OhMySEO**: `ohmyseoAccounts` RPC lists the labels visible to the OhMySEO MCP auth, `ohmyseoImport` registers the chosen ones; their Direct calls go through the OhMySEO transport.
+- **4 top-level screens**: «Клиенты» (portfolio), «Пульс автоматики» (7-day run grid across clients), «Подключения» (Yandex/OhMySEO accounts mapped to clients, Direct logins, and Metrika counters), and «Настройки» (API keys/secrets including `ohmyseoAuth`).
+- **Client card (5 tabs)**: «Обзор и поднаготная», «Гипотезы и результаты», «Чейнджлог и работы», «Аналитика и подключения», «Автоматизации».
+
+## Clients & agent workflow
+
+Start any client task by reading the client brief, then log your work and track hypotheses:
+
+- `bb direct-queries client list [--all] [--json]` — list active clients (or all including archived/paused with `--all`).
+- `bb direct-queries client brief <client> [--days N] [--json]` — structured client brief (dossier, passport, Direct & Metrika connections, recent 3-stream changelog/work summary, active & closed hypotheses).
+- `bb direct-queries client work add <client> --title T --category C [--minutes N] [--comment X] [--at ISO] [--campaigns id,id] [--agent NAME]` — record a manual or agent work log entry with optional `durationMin`.
+- `bb direct-queries client work list <client> [--from D] [--to D] [--json]` — 3-stream changelog (Direct writes, panel/dossier changes, work logs) with date range filter and time summary.
+- `bb direct-queries client hypothesis add <client> --title T [--idea X] [--change X] [--campaigns id,id] [--before D..D] [--after D..D] [--agent NAME]` — create a hypothesis.
+- `bb direct-queries client hypothesis list <client> [--status S] [--json]` — list hypotheses (`testing | worked | failed | cancelled`).
+- `bb direct-queries client hypothesis snapshot <id> [--side before|after|both]` — capture Direct/Metrika metrics snapshot (`spend`, `clicks`, `conversions`, `cpa`, `ctr`) for the configured windows.
+- `bb direct-queries client hypothesis close <id> --status worked|failed|cancelled --conclusion X` — close a hypothesis with a conclusion.
+- Matching RPCs: `clients.list/get/save/delete`, `clients.brief`, `clients.linkProject/unlinkProject`, `worklog.list/add/update/remove`, `changelog.list`, `hypotheses.list/get/save/snapshot/close/setMetrics`.
+
+## Accounts & Metrika
+
+- Two sources. **Yandex OAuth**: the owner connects an account in the panel («Войти через Яндекс»); the plugin stores login, tokens and whether the account is an agency. **OhMySEO**: `ohmyseoAccounts` RPC lists the labels visible to the OhMySEO MCP auth, `ohmyseoImport` registers the chosen ones; their Direct calls go through the OhMySEO transport (Direct-only).
 - An agency account exposes client logins: `accounts.clients` RPC lists them, and `clientLogin` scopes reports and writes to one client.
+- **Yandex Metrika (read-only)**: a client can bind a separate Yandex OAuth account and Metrika counter (`metrika.counters`, `metrika.goals`, `metrika.summary` RPCs). When bound, analytics replaces numeric goal IDs with human-readable names and shows counter visits/conversions/bounce rate. If `metrika:read` is missing, reconnect the OAuth account after enabling the scope.
 - Secrets resolve from plugin settings first, then Env Catalog (`secrets.status` RPC shows which are set): `yandexClientId`/`yandexClientSecret`, `ohmyseoAuth`, `decisionKey`, `typesafeKey`, `xmlstockUser`/`xmlstockKey`, Google Sheets OAuth trio, `telegramBotToken`.
 - There is no CLI to add accounts — sign-in and OhMySEO import live in the panel UI.
 
 ## Analytics
 
-- `bb direct-queries stats <account> --from YYYY-MM-DD --to YYYY-MM-DD [--client-login L] [--goals id,id] [--json]` — `<account>` matches an account id or login. Prints spend, clicks, conversions and CPA totals, a per-campaign breakdown and the recommendations (`zeroConversions`, `highCpa`, `lowSearchCtr`, `costShare`). `--json` returns `{summary, recommendations}`; results are cached 30 minutes. `--from`/`--to` must be `YYYY-MM-DD` and `from <= to`.
+- `bb direct-queries stats <account> --from YYYY-MM-DD --to YYYY-MM-DD [--client-login L] [--client <id>] [--goals id,id] [--json]` — `<account>` matches an account id or login. Prints spend, clicks, conversions and CPA totals, a per-campaign breakdown and the recommendations (`zeroConversions`, `highCpa`, `lowSearchCtr`, `costShare`). `--json` returns `{summary, recommendations}`; results are cached 30 minutes. `--from`/`--to` must be `YYYY-MM-DD` and `from <= to`.
 - The `analytics` RPC is the same data for the panel's Analytics tab: totals, `byDay`, `byCampaign`, `byGoal`, `recommendations`.
 
 ## Change history
 
 - Every Direct write the plugin makes (library sync, negatives, placements `ExcludedSites`, bids, keyword growth) is recorded: time, account, client login, source, actor, object, field, before → after.
-- `bb direct-queries history [<account>] [--since YYYY-MM-DD] [--json]` — optional positional account id filter and `--since` date; plain output is `at source/actor accountId objectType:objectId field before → after`.
+- `bb direct-queries history [<account>] [--client-login L] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` — optional positional account id filter and `--client-login`, `--since`, `--until` filters; plain output is `at source/actor accountId objectType:objectId field before → after`.
 - Sources: `job` (scheduled runs), `rpc` (panel actions), `cli` (`bb direct-queries run` / `pipeline run`), `agent` (the same CLI with `--actor <name>`), `direct` (changes made in the Direct UI, pulled by the hourly `history-sync` background job).
 - `history` and `historySync` RPCs back the Change history tab; `historySync` re-reads Direct's own change log per account and client login.
 

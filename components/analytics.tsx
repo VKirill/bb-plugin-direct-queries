@@ -16,6 +16,8 @@ type AnalyticsResult = {
   goals: number[];
   summary: Summary;
   recommendations: Recommendation[];
+  goalNames?: Record<number, string>;
+  goalNamesError?: string;
 };
 type Selection = { accountId: string; clientLogin?: string; from: string; to: string };
 type Period = "7" | "30" | "custom";
@@ -37,11 +39,27 @@ const maskText = (s: string): string =>
     .replace(/\b(token|key|password|secret)\b\s*[:=]\s*\S+/gi, "$1=***")
     .replace(/\bBearer\s+\S+/gi, "Bearer ***");
 
-export function AnalyticsTab({ t, rpc }: { t: Strings; rpc: Rpc }) {
+export function AnalyticsTab({
+  t,
+  rpc,
+  clientId,
+  defaultAccountId,
+  defaultClientLogin,
+  lockToClientBinding = false,
+  campaignIds,
+}: {
+  t: Strings;
+  rpc: Rpc;
+  clientId?: string;
+  defaultAccountId?: string;
+  defaultClientLogin?: string;
+  lockToClientBinding?: boolean;
+  campaignIds?: number[];
+}) {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [accountId, setAccountId] = useState("");
+  const [accountId, setAccountId] = useState(defaultAccountId ?? "");
   const [clients, setClients] = useState<AgencyClient[]>([]);
-  const [clientLogin, setClientLogin] = useState("");
+  const [clientLogin, setClientLogin] = useState(defaultClientLogin ?? "");
   const [period, setPeriod] = useState<Period>("7");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -60,8 +78,16 @@ export function AnalyticsTab({ t, rpc }: { t: Strings; rpc: Rpc }) {
   useEffect(reload, [reload]);
 
   useEffect(() => {
-    if (accounts && accounts.length > 0 && !accountId) setAccountId(accounts[0].id);
-  }, [accounts, accountId]);
+    if (!lockToClientBinding) return;
+    setAccountId(defaultAccountId ?? "");
+    setClientLogin(defaultClientLogin ?? "");
+  }, [lockToClientBinding, defaultAccountId, defaultClientLogin]);
+
+  useEffect(() => {
+    if (!lockToClientBinding && accounts && accounts.length > 0 && !accountId) {
+      setAccountId(accounts[0].id);
+    }
+  }, [lockToClientBinding, accounts, accountId]);
 
   useEffect(() => {
     if (period === "custom") return;
@@ -74,7 +100,7 @@ export function AnalyticsTab({ t, rpc }: { t: Strings; rpc: Rpc }) {
   const account = accounts?.find((a) => a.id === accountId);
   useEffect(() => {
     setClients([]);
-    if (!account?.isAgency) return;
+    if (lockToClientBinding || !account?.isAgency) return;
     let cancelled = false;
     void rpc
       .call("accounts.clients", { accountId: account.id })
@@ -112,7 +138,11 @@ export function AnalyticsTab({ t, rpc }: { t: Strings; rpc: Rpc }) {
   };
 
   const show = () => {
-    const client = clients.some((c) => c.Login === clientLogin) ? clientLogin : "";
+    const client = lockToClientBinding
+      ? clientLogin
+      : clients.some((c) => c.Login === clientLogin)
+        ? clientLogin
+        : "";
     const ctx: Selection & { label: string } = {
       accountId,
       clientLogin: client || undefined,
@@ -127,8 +157,10 @@ export function AnalyticsTab({ t, rpc }: { t: Strings; rpc: Rpc }) {
       .call("analytics", {
         accountId: ctx.accountId,
         clientLogin: ctx.clientLogin,
+        clientId,
         from: ctx.from,
         to: ctx.to,
+        ...(campaignIds && campaignIds.length > 0 ? { campaignIds } : {}),
       })
       .then(
         (r) => {
@@ -156,35 +188,39 @@ export function AnalyticsTab({ t, rpc }: { t: Strings; rpc: Rpc }) {
           <h3>{t.analyticsTab}</h3>
         </div>
         <div className="dq-panel-body">
-          <div className="dq-field">
-            <Label>{t.account}</Label>
-            <select
-              value={accountId}
-              onChange={(e) => {
-                setAccountId(e.target.value);
-                setClientLogin("");
-              }}
-            >
-              <option value="" />
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.login}
-                </option>
-              ))}
-            </select>
-          </div>
-          {account?.isAgency && (
-            <div className="dq-field">
-              <Label>{t.client}</Label>
-              <select value={clientLogin} onChange={(e) => setClientLogin(e.target.value)}>
-                <option value="" />
-                {clients.map((c) => (
-                  <option key={c.Login} value={c.Login}>
-                    {c.ClientInfo ? `${c.Login} — ${c.ClientInfo}` : c.Login}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {!lockToClientBinding && (
+            <>
+              <div className="dq-field">
+                <Label>{t.account}</Label>
+                <select
+                  value={accountId}
+                  onChange={(e) => {
+                    setAccountId(e.target.value);
+                    setClientLogin("");
+                  }}
+                >
+                  <option value="" />
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.login}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {account?.isAgency && (
+                <div className="dq-field">
+                  <Label>{t.client}</Label>
+                  <select value={clientLogin} onChange={(e) => setClientLogin(e.target.value)}>
+                    <option value="" />
+                    {clients.map((c) => (
+                      <option key={c.Login} value={c.Login}>
+                        {c.ClientInfo ? `${c.Login} — ${c.ClientInfo}` : c.Login}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </>
           )}
           <div className="dq-field">
             <Label>{t.period}</Label>
@@ -341,13 +377,16 @@ export function AnalyticsTab({ t, rpc }: { t: Strings; rpc: Rpc }) {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {result.data.summary.byGoal.map((row) => (
-                      <TableRow key={row.goalId}>
-                        <TableCell>{row.goalId}</TableCell>
-                        <TableCell>{amount(row.conversions)}</TableCell>
-                        <TableCell>{row.cpa === null ? "—" : money(row.cpa)}</TableCell>
-                      </TableRow>
-                    ))}
+                    {result.data.summary.byGoal.map((row) => {
+                      const name = result.data.goalNames?.[row.goalId];
+                      return (
+                        <TableRow key={row.goalId}>
+                          <TableCell>{name ? `${name} (${row.goalId})` : row.goalId}</TableCell>
+                          <TableCell>{amount(row.conversions)}</TableCell>
+                          <TableCell>{row.cpa === null ? "—" : money(row.cpa)}</TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>

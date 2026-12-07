@@ -2,7 +2,7 @@
 title: Architecture
 type: architecture
 created: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-07
 status: active
 confidence: high
 tags: [architecture, c4, bb-plugin, yandex-direct]
@@ -42,7 +42,9 @@ sources:
 
 # Architecture
 
-The plugin splits into three BB runtime entry points — a React panel (`app.tsx`), a server process (`server.ts`), and an optional host agent (`host.ts`) — backed by BB KV/SQLite storage and external APIs for Yandex Direct, LLM judging, XMLStock, Google Sheets, and Telegram.
+The plugin splits into three BB runtime entry points — a React panel (`app.tsx`), a server process (`server.ts`), and an optional host agent (`host.ts`) — backed by BB KV/SQLite storage and external APIs for Yandex Direct, Yandex Metrika (read-only), LLM judging, XMLStock, Google Sheets, and Telegram.
+
+Newer subsystems follow the **Structured Modules** layout under `src/modules/<module>/` (`clients`, `worklog`, `hypotheses`, `metrika`, `automation`, `settings`), while legacy pipeline modules remain at the repository root under the Gradual Migration Policy. See [Clients Cabinet](features/clients-cabinet.md).
 
 ## System Context and Containers
 

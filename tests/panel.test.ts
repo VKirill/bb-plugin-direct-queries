@@ -6,13 +6,13 @@ import { en, ru } from "../i18n.ts";
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
 describe("panel release", () => {
-  it("package.json shows «Панель Яндекс Директ» at version 0.4.0", () => {
+  it("package.json shows «Панель Яндекс Директ» at version 0.5.0", () => {
     const pkg = JSON.parse(read("package.json"));
     expect(pkg.bb.name).toBe("Панель Яндекс Директ");
-    expect(pkg.version).toBe("0.4.0");
+    expect(pkg.version).toBe("0.5.0");
     const lock = JSON.parse(read("package-lock.json"));
-    expect(lock.version).toBe("0.4.0");
-    expect(lock.packages[""].version).toBe("0.4.0");
+    expect(lock.version).toBe("0.5.0");
+    expect(lock.packages[""].version).toBe("0.5.0");
   });
 
   it("i18n titles name the panel in both locales", () => {

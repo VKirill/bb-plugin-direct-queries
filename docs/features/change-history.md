@@ -2,7 +2,7 @@
 title: Change History and Direct Sync
 type: component
 created: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-07
 status: active
 confidence: medium
 tags: [history, audit-log, yandex-direct, echo-suppression]
@@ -23,7 +23,7 @@ Records every Yandex Direct mutation made by the plugin or an agent with `before
 
 ## Purpose
 
-Provides an auditable timeline (`change_history` table) across all write sources (`job`, `rpc`, `cli`, `agent`, `direct`) accessible via the panel's Change history tab (`components/history.tsx:58-290`), `history` RPC, and `bb direct-queries history` CLI.
+Provides an auditable timeline (`change_history` table) across all write sources (`job`, `rpc`, `cli`, `agent`, `direct`) with `clientLogin` and `until` filtering (`history.ts`, `db.ts`). In the Client Card's **Changelog & Work** tab (`src/modules/worklog/`), this stream is merged with `client_audit_log` (panel/dossier edits) and `client_work_logs` (manual/agent work entries with optional `durationMin`) under a «from — to» date range filter and period time summary.
 
 ## How it works
 

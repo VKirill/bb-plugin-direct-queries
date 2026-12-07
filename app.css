@@ -53,7 +53,10 @@
   .dq-drawer header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--dq-gap); }
   .dq-drawer h2 { font-size: 1rem; font-weight: 600; }
   .dq-err { color: var(--dq-danger); max-width: 16rem; overflow-wrap: anywhere; }
-  .dq-section { display: flex; flex-direction: column; gap: var(--dq-gap); max-width: 52rem; }
+  .dq-section { display: flex; flex-direction: column; gap: var(--dq-gap); width: 100%; min-width: 0; }
+  .dq-section-narrow { display: flex; flex-direction: column; gap: var(--dq-gap); max-width: 52rem; width: 100%; min-width: 0; }
+  .dq-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dq-inner); min-width: 0; }
+  .dq-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); gap: var(--dq-gap); min-width: 0; }
   .dq-panel { min-width: 0; max-width: 100%; padding: 4px; border: 1px solid var(--dq-hairline); border-radius: 16px; background: var(--dq-well); }
   .dq-panel-head { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: var(--dq-inner); padding: var(--dq-inner) 10px; }
   .dq-panel-head h3 { font-weight: 600; }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
-import { applyMigrations, cacheGet, cacheSet } from "../db.ts";
+import { applyMigrations, cacheGet, cacheSet, MIGRATIONS } from "../db.ts";
 import {
   listChanges,
   recordChange,
@@ -922,5 +922,207 @@ describe("listChanges paging", () => {
     expect(new Set(ids).size).toBe(1001);
     const all = listChanges(db, { accountId: "acc-page", limit: 2000 });
     expect(ids).toEqual(all.map((r) => r.id));
+  });
+});
+
+describe("listChanges filters", () => {
+  it("filters by clientLogin equality (C5) vs IS NULL (C6)", () => {
+    const db = open();
+    recordChanges(db, [
+      {
+        at: "2026-11-16T01:00:00.000Z",
+        accountId: "acc-1",
+        source: "direct",
+        actor: "direct",
+        objectType: "campaign",
+        objectId: "1",
+        campaignId: 1,
+        field: "Name",
+        before: "a",
+        after: "b",
+      },
+      {
+        at: "2026-11-16T02:00:00.000Z",
+        accountId: "acc-1",
+        clientLogin: "ag-client-1",
+        source: "direct",
+        actor: "direct",
+        objectType: "campaign",
+        objectId: "2",
+        campaignId: 2,
+        field: "Name",
+        before: "c",
+        after: "d",
+      },
+      {
+        at: "2026-11-16T03:00:00.000Z",
+        accountId: "acc-1",
+        clientLogin: "ag-client-2",
+        source: "direct",
+        actor: "direct",
+        objectType: "campaign",
+        objectId: "3",
+        campaignId: 3,
+        field: "Name",
+        before: "e",
+        after: "f",
+      },
+    ]);
+
+    expect(
+      listChanges(db, { accountId: "acc-1", clientLogin: "ag-client-1" }).map(
+        (r) => r.objectId,
+      ),
+    ).toEqual(["2"]);
+
+    expect(
+      listChanges(db, { accountId: "acc-1", clientLogin: null }).map(
+        (r) => r.objectId,
+      ),
+    ).toEqual(["1"]);
+  });
+
+  it("filters by until upper bound and campaignIds (empty returns [])", () => {
+    const db = open();
+    recordChanges(db, [
+      {
+        at: "2026-11-16T01:00:00.000Z",
+        accountId: "acc-1",
+        source: "rpc",
+        actor: "agent",
+        objectType: "campaign",
+        objectId: "10",
+        campaignId: 10,
+        field: "Name",
+        before: "a",
+        after: "b",
+      },
+      {
+        at: "2026-11-16T02:00:00.000Z",
+        accountId: "acc-1",
+        source: "rpc",
+        actor: "agent",
+        objectType: "campaign",
+        objectId: "20",
+        campaignId: 20,
+        field: "Name",
+        before: "c",
+        after: "d",
+      },
+      {
+        at: "2026-11-16T03:00:00.000Z",
+        accountId: "acc-1",
+        source: "rpc",
+        actor: "agent",
+        objectType: "campaign",
+        objectId: "30",
+        campaignId: 30,
+        field: "Name",
+        before: "e",
+        after: "f",
+      },
+    ]);
+
+    expect(
+      listChanges(db, {
+        accountId: "acc-1",
+        since: "2026-11-16T01:30:00.000Z",
+        until: "2026-11-16T02:00:00.000Z",
+      }).map((r) => r.campaignId),
+    ).toEqual([20]);
+
+    expect(
+      listChanges(db, { accountId: "acc-1", campaignIds: [10, 30] }).map(
+        (r) => r.campaignId,
+      ),
+    ).toEqual([30, 10]);
+
+    expect(listChanges(db, { accountId: "acc-1", campaignIds: [] })).toEqual([]);
+  });
+
+  it("supports targets OR-group and pagination with before", () => {
+    const db = open();
+    recordChanges(db, [
+      {
+        at: "2026-11-16T01:00:00.000Z",
+        accountId: "acc-1",
+        source: "direct",
+        actor: "direct",
+        objectType: "campaign",
+        objectId: "101",
+        campaignId: 101,
+        field: "Name",
+        before: "a",
+        after: "b",
+      },
+      {
+        at: "2026-11-16T02:00:00.000Z",
+        accountId: "acc-1",
+        source: "direct",
+        actor: "direct",
+        objectType: "campaign",
+        objectId: "102",
+        campaignId: 102,
+        field: "Name",
+        before: "a",
+        after: "b",
+      },
+      {
+        at: "2026-11-16T03:00:00.000Z",
+        accountId: "acc-2",
+        clientLogin: "ag-1",
+        source: "direct",
+        actor: "direct",
+        objectType: "campaign",
+        objectId: "201",
+        campaignId: 201,
+        field: "Name",
+        before: "a",
+        after: "b",
+      },
+      {
+        at: "2026-11-16T04:00:00.000Z",
+        accountId: "acc-2",
+        clientLogin: "ag-2",
+        source: "direct",
+        actor: "direct",
+        objectType: "campaign",
+        objectId: "202",
+        campaignId: 202,
+        field: "Name",
+        before: "a",
+        after: "b",
+      },
+    ]);
+
+    const targets = [
+      { accountId: "acc-1", clientLogin: null, campaignIds: [101] },
+      { accountId: "acc-2", clientLogin: "ag-1" },
+    ];
+
+    const first = listChanges(db, { targets, limit: 1 });
+    expect(first.map((r) => r.objectId)).toEqual(["201"]);
+
+    const second = listChanges(db, {
+      targets,
+      limit: 1,
+      before: { at: first[0].at, id: first[0].id! },
+    });
+    expect(second.map((r) => r.objectId)).toEqual(["101"]);
+
+    expect(
+      listChanges(db, {
+        targets: [{ accountId: "acc-1", campaignIds: [] }],
+      }),
+    ).toEqual([]);
+  });
+
+  it("keeps the first 11 shipped migrations intact and appends change_history_account_login_at after bid_state", () => {
+    expect(MIGRATIONS[9]).toContain("CREATE INDEX IF NOT EXISTS change_history_account_at");
+    expect(MIGRATIONS[10]).toContain("CREATE TABLE IF NOT EXISTS bid_state");
+    const loginIdx = MIGRATIONS.findIndex((m) =>
+      m.includes("change_history_account_login_at"),
+    );
+    expect(loginIdx).toBeGreaterThan(10);
   });
 });

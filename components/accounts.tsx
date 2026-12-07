@@ -36,7 +36,20 @@ function tokenLabel(t: Strings, expiresAt: number, now: number): { text: string;
   return { text: `${t.validUntil} ${dd}.${mm}`, cls: "dq-pill dq-pill-ok" };
 }
 
-export function AccountsTab({ t, rpc }: { t: Strings; rpc: Rpc }) {
+export type AccountBoundClients = {
+  direct: Array<{ id: string; name: string; clientLogin?: string }>;
+  metrika: Array<{ id: string; name: string; counterName: string }>;
+};
+
+export function AccountsTab({
+  t,
+  rpc,
+  boundClients,
+}: {
+  t: Strings;
+  rpc: Rpc;
+  boundClients?: Record<string, AccountBoundClients>;
+}) {
   const pluginId = usePluginId();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [uri, setUri] = useState("");
@@ -151,6 +164,7 @@ export function AccountsTab({ t, rpc }: { t: Strings; rpc: Rpc }) {
                   <TableHead>{t.login}</TableHead>
                   <TableHead>{t.source}</TableHead>
                   <TableHead>{t.type}</TableHead>
+                  {boundClients && <TableHead>{t.boundClients}</TableHead>}
                   <TableHead>{t.token}</TableHead>
                   <TableHead />
                 </TableRow>
@@ -176,12 +190,38 @@ export function AccountsTab({ t, rpc }: { t: Strings; rpc: Rpc }) {
                           >
                             {a.source === "ohmyseo" ? t.sourceOhmyseo : t.sourceYandex}
                           </span>
+                          {a.source === "ohmyseo" && (
+                            <span className="dq-pill dq-pill-muted">{t.directOnlyBadge}</span>
+                          )}
                         </TableCell>
                         <TableCell>
                           <span className={a.isAgency ? "dq-pill dq-pill-info" : "dq-pill dq-pill-muted"}>
                             {a.isAgency ? t.agency : t.directType}
                           </span>
                         </TableCell>
+                        {boundClients && (
+                          <TableCell>
+                            {(() => {
+                              const b = boundClients[a.id];
+                              if (!b || (b.direct.length === 0 && b.metrika.length === 0)) return "—";
+                              return (
+                                <div className="dq-bindings">
+                                  {b.direct.map((c) => (
+                                    <div key={`d-${c.id}`}>
+                                      {t.bindingDirect}: {c.name}
+                                      {c.clientLogin ? ` (${c.clientLogin})` : ""}
+                                    </div>
+                                  ))}
+                                  {b.metrika.map((c) => (
+                                    <div key={`m-${c.id}`}>
+                                      {t.bindingMetrika}: {c.name} ({c.counterName})
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+                          </TableCell>
+                        )}
                         <TableCell>
                           {a.source === "ohmyseo" ? (
                             "—"
@@ -204,7 +244,7 @@ export function AccountsTab({ t, rpc }: { t: Strings; rpc: Rpc }) {
                       </TableRow>
                       {expanded === a.id && a.isAgency && (
                         <TableRow>
-                          <TableCell colSpan={5}>
+                          <TableCell colSpan={boundClients ? 6 : 5}>
                             <ul className="dq-clients">
                               {clients.map((c) => (
                                 <li key={c.Login}>

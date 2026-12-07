@@ -22,14 +22,15 @@ sources:
 
 ## Identity
 
-- **Package**: `bb-plugin-direct-queries` v0.4.0 (`package.json:2-3`), BB plugin id `direct-queries`, display title «Панель Яндекс Директ» (`package.json:11`).
+- **Package**: `bb-plugin-direct-queries` v0.5.0 (`package.json`), BB plugin id `direct-queries`, display title «Панель Яндекс Директ».
 - **Engines**: BB `>=0.46`, `@get-bb/plugin-sdk >=0.6.49`, TypeScript ESM (`package.json:4-8`).
 - **Overview**: [docs/overview.md](docs/overview.md), [docs/architecture.md](docs/architecture.md).
 
 ## Entry points
 
-- **Server**: `server.ts` (`plugin` default export, 24 RPC methods in `rpcContract`, 2 HTTP OAuth routes, 2 cron jobs `tick` & `history-sync`, 11 CLI commands under `bb direct-queries`). See [docs/api.md](docs/api.md).
-- **UI**: `app.tsx` (`definePluginApp` registering `navPanel` slot `"direct-queries"`, `Page` with 6 tabs) + `components/*.tsx`.
+- **Server**: `server.ts` (`plugin` default export, `rpcContract` including `clients.*`, `worklog.*`, `hypotheses.*`, `metrika.*`, 2 HTTP OAuth routes, 2 cron jobs `tick` & `history-sync`, CLI commands under `bb direct-queries` including `client brief|work|hypothesis`). See [docs/api.md](docs/api.md).
+- **UI**: `app.tsx` (`definePluginApp` registering `navPanel` slot `"direct-queries"`, full-width 4-tab layout: Clients, Automation Pulse, Connections, Settings + 5-tab Client Card) + `src/modules/*/ui/` + `components/*.tsx`.
+- **Modules**: Structured Modules under `src/modules/{clients,worklog,hypotheses,metrika,automation,settings}/` alongside legacy root domain modules.
 - **Host Agent**: `host.ts` (`experimental_defineHostEntry`, `hostContract`: `start`, `status`, `tail`, `notify` for legacy `project.jobs`).
 - **Storage**: SQLite via `bb.storage.database()` + `MIGRATIONS` (`db.ts`), JSON state via `bb.storage.kv` (`runner.ts`). See [docs/data-model.md](docs/data-model.md).
 
@@ -53,7 +54,6 @@ sources:
 
 - `bb direct-queries run` has no `--dry-run` flag; only `pipeline run` and `pipeline.preview` dry-run ([docs/gotchas.md](docs/gotchas.md)).
 - `liveDeps.reviewSerp` hardcodes `budget: 25`, `lr: 225`, `device: "desktop"`, ignoring project form values ([docs/gotchas.md](docs/gotchas.md)).
-- `KeysPanel` omits `ohmyseoAuth`; configure `OHMY_SEO_MCP_AUTH` in Env Catalog ([docs/gotchas.md](docs/gotchas.md)).
 - `judgements` table and `"judge"` cache are not invalidated when the project passport or feedback changes ([docs/gotchas.md](docs/gotchas.md)).
 - `direct.ts` boxes goal report `FieldNames` via `new String(field)` so `ohmyseo.ts` converts micros to rubles ([docs/gotchas.md](docs/gotchas.md)).
 

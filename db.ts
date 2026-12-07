@@ -1,5 +1,8 @@
 import type Database from "better-sqlite3";
 import type { CachePort } from "./judge.ts";
+import { CLIENT_MIGRATIONS } from "./src/modules/clients/repositories/migrations.ts";
+import { WORKLOG_MIGRATIONS } from "./src/modules/worklog/repositories/migrations.ts";
+import { HYPOTHESES_MIGRATIONS } from "./src/modules/hypotheses/repositories/migrations.ts";
 
 export const MIGRATIONS: string[] = [
   `CREATE TABLE IF NOT EXISTS accounts (
@@ -88,6 +91,10 @@ export const MIGRATIONS: string[] = [
     since_weighted REAL NOT NULL,
     PRIMARY KEY (project_id, keyword_id)
   )`,
+  `CREATE INDEX IF NOT EXISTS change_history_account_login_at ON change_history (account_id, client_login, at)`,
+  ...CLIENT_MIGRATIONS,
+  ...WORKLOG_MIGRATIONS,
+  ...HYPOTHESES_MIGRATIONS,
 ];
 
 const ADD_COLUMN = /^ALTER TABLE\s+(\w+)\s+ADD COLUMN\s+(\w+)/i;

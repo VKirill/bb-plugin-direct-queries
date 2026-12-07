@@ -77,7 +77,7 @@ Grouped by functional area (`server.ts:141-257`):
 | Method | Input | Output | Caller | Source |
 |---|---|---|---|---|
 | `projects.list` | `null` | `Project[]` | Projects tab | `server.ts:146,927-930` |
-| `projects.save` | `{ project }` | `Project` | PipelineForm, ProjectJson | `server.ts:147,931-939` |
+| `projects.save` | `{ project, clientId? }` | `Project` | PipelineForm, ProjectJson | `server.ts` |
 | `projects.setEnabled` | `{ projectId, jobId?, enabled }` | `boolean` | Projects tab | `server.ts:148-155,940-954` |
 | `passportGet` | `{ projectId }` | `{ passport, completeness }` | External / agents | `server.ts:156-159,917` |
 | `passportSet` | `{ projectId, passport }` | `{ passport, completeness }` | External / agents | `server.ts:160-163,918` |
@@ -95,8 +95,8 @@ Grouped by functional area (`server.ts:141-257`):
 | `pipeline.run` | `{ projectId, day?, dryRun? }` | `{ runId, day }` | RPC callers | `server.ts:221-228,993-999` |
 | `pipeline.preview` | `{ projectId, day? }` | `{ runId, day }` | PipelineForm dry-run | `server.ts:229-232,1000-1006` |
 | `morning.preview` | `null` | `{ text }` | SettingsTab | `server.ts:190,977-980` |
-| `analytics` | `{ accountId, clientLogin?, from, to, goals? }` | `{ goals, summary, recommendations }` | AnalyticsTab | `server.ts:201-210,921-923` |
-| `history` | `{ accountId?, since?, source?, limit?: 1..1000, before? }` | `changeRowSchema[]` | HistoryTab | `server.ts:233-242,912` |
+| `analytics` | `{ accountId, clientLogin?, clientId?, from, to, goals? }` | `{ goals, summary, recommendations, goalNames? }` | AnalyticsTab | `server.ts` |
+| `history` | `{ accountId?, clientLogin?, since?, until?, campaignIds?, targets?, source?, limit?: 1..1000, before? }` | `changeRowSchema[]` | HistoryTab | `server.ts` |
 | `historySync` | `{ accountId? }` | `{ results: [...] }` | HistoryTab Refresh | `server.ts:243-256,913` |
 
 ### HTTP Routes
@@ -130,8 +130,16 @@ Note: Secrets are saved from the UI directly to BB's plugin settings endpoint `P
 | `import` | `bb direct-queries import <file>` | Upserts projects by `id` and replaces `settings` if present | `server.ts:72-94,1046-1049,1196-1215` |
 | `export` | `bb direct-queries export` | Outputs `{ projects, settings }` JSON | `server.ts:1051-1054,1216-1222` |
 | `passport` | `bb direct-queries passport get <project> [--json]` \| `set <project> --file <path>` | Inspects completeness or replaces `pipeline.profile` | `server.ts:1223-1277` |
-| `stats` | `bb direct-queries stats <account> --from YYYY-MM-DD --to YYYY-MM-DD [--client-login L] [--goals id,id] [--json]` | Prints account spend, clicks, conversions, CPA, and recommendations | `server.ts:1061-1065,1278-1328` |
-| `history` | `bb direct-queries history [<account>] [--since YYYY-MM-DD] [--json]` | Pages through all matching `change_history` rows | `server.ts:1067-1070,1126-1163` |
+| `stats` | `bb direct-queries stats <account> --from YYYY-MM-DD --to YYYY-MM-DD [--client-login L] [--client <id>] [--goals id,id] [--json]` | Prints account spend, clicks, conversions, CPA, and recommendations | `server.ts` |
+| `history` | `bb direct-queries history [<account>] [--client-login L] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | Pages through all matching `change_history` rows | `server.ts` |
+| `client` | `bb direct-queries client list\|brief\|work\|hypothesis ...` | Lists clients, prints structured agent brief, logs work (`--minutes`), or manages hypotheses | `src/modules/clients/`, `server.ts` |
+
+### Cabinet RPC Groups (`server.ts` + `src/modules/`)
+
+- **`clients.*`**: `clients.list`, `clients.get`, `clients.save`, `clients.linkProject`, `clients.unlinkProject`, `clients.audit`, `clients.portfolio`, `clients.summary`, `clients.brief`.
+- **`worklog.*` / `changelog.*`**: `worklog.list`, `worklog.add`, `worklog.update`, `worklog.remove`, `changelog.list` (merges Direct `change_history`, `client_audit_log`, and `client_work_logs` with `from`/`to` range and `durationMin` summary).
+- **`hypotheses.*`**: `hypotheses.list`, `hypotheses.get`, `hypotheses.save`, `hypotheses.snapshot`, `hypotheses.close`, `hypotheses.setMetrics`.
+- **`metrika.*`**: `metrika.counters`, `metrika.goals`, `metrika.summary` (read-only Yandex Metrika API via Yandex OAuth `metrika:read`).
 
 ## Gotchas
 

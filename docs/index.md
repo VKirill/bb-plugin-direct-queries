@@ -19,7 +19,8 @@ Built by Lane Pilot from page frontmatter.
 | [Accounts, Direct Transports, and Secrets](features/accounts-and-auth.md) | component | active | 2026-11-18 |
 | [Analytics, Statistics Sheet, and Weekly Spend Tree](features/analytics-and-sheets.md) | component | active | 2026-11-18 |
 | [Search Bids and Keyword Growth](features/bids-and-growth.md) | component | active | 2026-11-18 |
-| [Change History and Direct Sync](features/change-history.md) | component | active | 2026-11-18 |
+| [Change History and Direct Sync](features/change-history.md) | component | active | 2026-12-07 |
+| [Clients Cabinet, Hypotheses, and Yandex Metrika](features/clients-cabinet.md) | component | active | 2026-12-07 |
 | [Negatives, Phrase Suggestion, and Shared Libraries](features/negatives-and-library.md) | component | active | 2026-11-18 |
 | [Night Pipeline, Judge, SERP, and Scheduler](features/night-pipeline.md) | component | active | 2026-11-18 |
 | [RSYA Placements Filtering](features/rsya-placements.md) | component | active | 2026-11-18 |

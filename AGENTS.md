@@ -12,7 +12,7 @@
 
 ## Project Overview
 
-`bb-plugin-direct-queries` (v0.4.0, plugin ID `direct-queries`, UI title «Панель Яндекс Директ») is a BB plugin that automates Yandex Direct on a Moscow-time schedule: OAuth/OhMySEO accounts, night search-query judging, negative keywords, RSYA placements, search bids, keyword growth, analytics, Google Sheets reports, and change history.
+`bb-plugin-direct-queries` (v0.5.0, plugin ID `direct-queries`, UI title «Панель Яндекс Директ») is a BB plugin that serves as a client management cabinet for Yandex Direct marketers and automates Yandex Direct on a Moscow-time schedule: OAuth/OhMySEO accounts, Yandex Metrika read-only integration, client dossiers, hypotheses with before/after snapshots, unified 3-stream changelog, night search-query judging, negative keywords, RSYA placements, search bids, keyword growth, analytics, and Google Sheets reports.
 
 ## Tech Stack
 
@@ -26,11 +26,12 @@
 
 ```
 direct-queries/
-├── server.ts            # BB server entry: 25 RPC methods, OAuth routes, cron (tick, history-sync), CLI, serial() queue
+├── server.ts            # BB server entry: RPC methods, OAuth routes, cron (tick, history-sync), CLI, serial() queue
 ├── host.ts              # BB host-agent entry (start, status, tail, notify) for legacy shell jobs
-├── app.tsx / app.css    # BB UI entry: navPanel with 6 tabs, .dq-* styles
-├── *.ts (root)          # Flat domain modules: model, db, runner, pipeline, direct, ohmyseo, judge, negatives, placements, bids, analytics, history, ...
-├── components/          # React panels (accounts, analytics, history, keys, pipeline-form) + ui/ primitives
+├── app.tsx / app.css    # BB UI entry: navPanel with 4 top-level tabs + 5-tab Client Card, .dq-* styles
+├── src/modules/         # Structured Modules: clients, worklog, hypotheses, metrika, automation, settings
+├── *.ts (root)          # Legacy flat domain modules: model, db, runner, pipeline, direct, ohmyseo, judge, negatives, placements, bids, analytics, history, ...
+├── components/          # Shared React panels (accounts, analytics, history, keys, pipeline-form) + ui/ primitives (shadcn + @bb)
 ├── lib/utils.ts         # UI classname helper
 ├── skills/              # Bundled agent skills: direct-panel, placement-filters, project-passport
 ├── assets/              # Plugin icon and logos
@@ -45,7 +46,7 @@ direct-queries/
 |---|---|
 | `server.ts` | BB server entry (`bb.server`): `rpcContract`, `/oauth/start` + `/oauth/callback`, `tick` / `history-sync` schedules, `bb direct-queries` CLI, `serial()` write queue |
 | `host.ts` | BB host entry (`bb.host`): `hostContract` for legacy shell `project.jobs` |
-| `app.tsx` | BB UI entry (`bb.app`): tabs dashboard, analytics, projects, accounts, history, settings |
+| `app.tsx` | BB UI entry (`bb.app`): top-level tabs `clients`, `pulse`, `connections`, `settings` + 5-tab Client Card |
 | `db.ts` | SQLite `MIGRATIONS`, `applyMigrations`, typed persistence helpers |
 | `model.ts` | Zod schemas for projects, pipelines, settings, ledger rows, passports |
 | `pipeline.ts`, `runner.ts` | Night query pipeline (`PipelineDeps`, `maskText`, `isNightExportRunning`) and scheduler |
@@ -95,4 +96,4 @@ Production installs on the live BB hub come from GitHub only (`bb plugin install
 - All KV/SQLite-mutating RPCs, CLI writes, and cron ticks go through `serial(...)` in `server.ts`; never run two pipelines on one project concurrently.
 - Live Direct writes require `!dryRun` and the job `apply` flag; `DirectClient` never mutates budgets; empty campaign selection aborts.
 - Schedules and windows use `Europe/Moscow` (`slots.ts`); keep `en`/`ru` keys in `i18n.ts` identical.
-- Known gotchas: `bb direct-queries run` has no `--dry-run` (use `pipeline run --dry-run`); `KeysPanel` omits `ohmyseoAuth` (set `OHMY_SEO_MCP_AUTH` in Env Catalog); the `judge` cache is not invalidated on passport edits.
+- Known gotchas: `bb direct-queries run` has no `--dry-run` (use `pipeline run --dry-run`); the `judge` cache is not invalidated on passport edits.

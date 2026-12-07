@@ -118,6 +118,7 @@ const CLI_COMMANDS = [
   "pipeline",
   "stats",
   "history",
+  "client",
 ];
 
 describe("server entry", () => {
@@ -135,7 +136,7 @@ describe("server entry", () => {
     expect(registrations.cli?.commands.map((c) => c.name)).toEqual(
       expect.arrayContaining(CLI_COMMANDS),
     );
-    expect(registrations.cli?.commands).toHaveLength(10);
+    expect(registrations.cli?.commands).toHaveLength(11);
     const stats = registrations.cli?.commands.find((c) => c.name === "stats");
     expect(stats?.usage.startsWith("bb direct-queries stats")).toBe(true);
     expect(registrations.schedules.map((s) => s.name)).toContain("tick");

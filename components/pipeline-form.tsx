@@ -47,22 +47,44 @@ function asCampaigns(value: unknown): Campaign[] {
   });
 }
 
-function emptyPipeline(): Project {
+export function emptyPipeline(prefill?: {
+  accountId?: string;
+  clientLogin?: string;
+  campaignIds?: number[];
+  campaignNameContains?: string;
+  site?: string;
+  title?: string;
+  profile?: NonNullable<Project["pipeline"]>["profile"];
+}): Project {
+  const site = prefill?.site ?? "";
   return {
     id: crypto.randomUUID(),
-    title: "",
-    site: "",
+    title: prefill?.title ?? "",
+    site,
     enabled: true,
     jobs: [],
     pipeline: {
-      accountId: "",
+      accountId: prefill?.accountId ?? "",
+      ...(prefill?.clientLogin ? { clientLogin: prefill.clientLogin } : {}),
+      ...(prefill?.campaignIds?.length || prefill?.campaignNameContains
+        ? {
+            campaignFilter: {
+              ...(prefill.campaignIds?.length ? { ids: prefill.campaignIds } : {}),
+              ...(prefill.campaignNameContains
+                ? { nameContains: prefill.campaignNameContains }
+                : {}),
+            },
+          }
+        : {}),
       profile: {
-        site: "",
-        company: "",
-        buyer: "",
-        offers: [],
-        advertising_goal: "",
-        boundaries: [],
+        ...prefill?.profile,
+        site: prefill?.profile?.site ?? site,
+        company: prefill?.profile?.company ?? "",
+        buyer: prefill?.profile?.buyer ?? "",
+        offers: prefill?.profile?.offers ?? [],
+        advertising_goal: prefill?.profile?.advertising_goal ?? "",
+        boundaries: prefill?.profile?.boundaries ?? [],
+        ...(prefill?.profile?.geo ? { geo: prefill.profile.geo } : {}),
       },
       serp: { enabled: true, budget: 25, lr: 225, device: "desktop" },
       library: { enabled: true, apply: false },
@@ -87,14 +109,26 @@ export function PipelineForm({
   t,
   rpc,
   project,
+  clientId,
+  prefill,
   onSaved,
 }: {
   t: Strings;
   rpc: Rpc;
   project?: Project;
+  clientId?: string;
+  prefill?: {
+    accountId?: string;
+    clientLogin?: string;
+    campaignIds?: number[];
+    campaignNameContains?: string;
+    site?: string;
+    title?: string;
+    profile?: NonNullable<Project["pipeline"]>["profile"];
+  };
   onSaved: () => void;
 }) {
-  const [draft, setDraft] = useState<Project>(project ?? emptyPipeline());
+  const [draft, setDraft] = useState<Project>(project ?? emptyPipeline(prefill));
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [clients, setClients] = useState<AgencyClient[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -660,7 +694,12 @@ export function PipelineForm({
                   : {}),
               },
             };
-            void rpc.call("projects.save", { project }).then(() => {
+            void rpc
+              .call("projects.save", {
+                project,
+                ...(clientId ? { clientId } : {}),
+              })
+              .then(() => {
               setSaved(true);
               onSaved();
             });

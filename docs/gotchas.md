@@ -69,11 +69,9 @@ Known sharp edges, silent defaults, and operational traps found in the codebase.
 
 `pipeline.ts:369-392`, `judge.ts:421-425`, `db.ts:305-331,445-450`.
 
-### `KeysPanel` in Settings UI omits `ohmyseoAuth`
+### `KeysPanel` in Settings UI (`ohmyseoAuth` resolved in v0.5.0)
 
-**Problem:** `SECRET_NAMES` includes `ohmyseoAuth` (`secrets.ts:15`), but `KEY_ROWS` in `components/keys.tsx:15-24` lists only 8 keys (omitting `yandexClientId`, `yandexClientSecret`, which are in `AccountsTab`, and `ohmyseoAuth`, which is in neither tab).
-**Risk:** Operators cannot enter `ohmyseoAuth` from the plugin Settings or Accounts UI and will get `Missing setting ohmyseoAuth (Env Catalog OHMY_SEO_MCP_AUTH)` when loading OhMySEO accounts.
-**Workaround:** Set `OHMY_SEO_MCP_AUTH` in BB's `env-catalog` plugin or write `ohmyseoAuth` via `PUT /api/v1/plugins/direct-queries/settings`.
+`KeysPanel` (`components/keys.tsx`) now includes `ohmyseoAuth`, so operators can view its status and save it directly from Settings as well as via `OHMY_SEO_MCP_AUTH` in BB `env-catalog`.
 
 `secrets.ts:15,30`, `components/keys.tsx:15-24`.
 

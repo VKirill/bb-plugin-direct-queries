@@ -21,6 +21,7 @@ const KEY_ROWS: Array<{ name: SecretName; label: keyof Strings }> = [
   { name: "googleClientSecret", label: "keyGoogleClientSecret" },
   { name: "googleRefreshToken", label: "keyGoogleRefresh" },
   { name: "telegramBotToken", label: "keyTelegramBot" },
+  { name: "ohmyseoAuth", label: "keyOhmyseoAuth" },
 ];
 
 function pill(t: Strings, set: boolean): { text: string; cls: string } {

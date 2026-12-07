@@ -256,6 +256,16 @@ Per-keyword rolling impression and weighted-position accumulator used across 6-h
 
 - **Invariants**: When `memory.day !== day`, `memory.impressions` and `memory.weighted` reset to `0` while `sinceImpressions` and `sinceWeighted` carry over (`bids.ts:482-488`); when a bid change succeeds in Direct, `sinceImpressions` and `sinceWeighted` reset to `0` (`bids.ts:595-599,617-621`). Rejected `setKeywordBids` items keep their counters (`bids.ts:587-599`).
 
+### Cabinet Tables (`src/modules/*/repositories/migrations.ts`)
+
+| Table | Columns | Source |
+|---|---|---|
+| `clients` | `id`, `name`, `status` (`active\|onboarding\|paused\|archived`), `monthly_budget`, `target_cpa`, `contacts`, `agreements`, `links_json`, `notes`, `profile_json`, `direct_account_id`, `direct_client_login`, `campaign_ids_json`, `campaign_name_contains`, `metrika_account_id`, `metrika_counter_id`, `metrika_goal_ids_json`, `created_at`, `updated_at` | `src/modules/clients/repositories/migrations.ts` |
+| `client_projects` | `project_id`, `client_id`, `linked_at` (many-to-one mapping populated from KV `projects` on startup) | `src/modules/clients/repositories/migrations.ts` |
+| `client_audit_log` | `id`, `client_id`, `at`, `actor`, `action`, `field`, `before`, `after`, `note` | `src/modules/clients/repositories/migrations.ts` |
+| `client_work_logs` | `id`, `client_id`, `at`, `author`, `source`, `category`, `summary`, `details`, `duration_min`, `campaign_ids_json`, `created_at`, `updated_at`, `deleted_at` | `src/modules/worklog/repositories/migrations.ts` |
+| `hypotheses` | `id`, `client_id`, `status`, `data` (JSON payload), `created_at`, `updated_at`, `closed_at` | `src/modules/hypotheses/repositories/migrations.ts` |
+
 ## BB KV Storage (`bb.storage.kv`)
 
 | Key pattern | Schema / Type | Readers & Writers |
@@ -278,7 +288,7 @@ Per-keyword rolling impression and weighted-position accumulator used across 6-h
 
 ## Migrations
 
-`MIGRATIONS` (`db.ts:4-91`) runs via `bb.storage.migrate(db, MIGRATIONS)` at plugin startup (`server.ts:496`) and `applyMigrations(db)` in tests (`db.ts:95-104`). It executes 11 statements in sequence: `CREATE TABLE IF NOT EXISTS` for `accounts`, `oauth_states`, `queries`, `judgements`, `feedback`, `cache`; two idempotent `ALTER TABLE accounts ADD COLUMN` checks (`source`, `ohmy_label`, guarded by `PRAGMA table_info` in `applyMigrations`); `CREATE TABLE IF NOT EXISTS change_history`; `CREATE INDEX IF NOT EXISTS change_history_account_at`; and `CREATE TABLE IF NOT EXISTS bid_state`.
+`MIGRATIONS` (`db.ts`) runs via `bb.storage.migrate(db, MIGRATIONS)` at plugin startup (`server.ts`) and `applyMigrations(db)` in tests (`db.ts`). It executes the core statements (`accounts`, `oauth_states`, `queries`, `judgements`, `feedback`, `cache`, `ALTER TABLE accounts` for `source` and `ohmy_label`, `change_history`, `change_history_account_at`, `change_history_account_login_at`, `bid_state`) followed by the module migrations: `CLIENT_MIGRATIONS` (`clients`, `client_projects`, `idx_client_projects_client_id`, `client_audit_log`, `idx_client_audit_log_client_at`), `WORKLOG_MIGRATIONS` (`client_work_logs`, `idx_client_work_logs_client_at`), and `HYPOTHESES_MIGRATIONS` (`hypotheses`, `hypotheses_client_status`).
 
 ## Ownership
 

@@ -1,22 +1,25 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { createElement } from "react";
 
 const calls: Array<{ method: string; input: unknown }> = [];
 const routes: Record<string, (input: unknown) => unknown> = {};
 
+const rpcClient = {
+  call: async (method: string, input?: unknown) => {
+    calls.push({ method, input });
+    return routes[method]?.(input);
+  },
+};
+
 vi.mock("@get-bb/plugin-sdk/app", () => ({
+  experimental_Icon: () => null,
   definePluginApp: (setup: (app: { slots: { navPanel: (d: { component: unknown }) => void } }) => void) => {
     let component: unknown;
     setup({ slots: { navPanel: (d) => (component = d.component) } });
     return { component };
   },
-  useRpc: () => ({
-    call: async (method: string, input?: unknown) => {
-      calls.push({ method, input });
-      return routes[method]?.(input);
-    },
-  }),
+  useRpc: () => rpcClient,
   useRealtime: () => undefined,
   experimental_usePluginId: () => "direct-queries",
   experimental_copyToClipboard: async () => true,
@@ -45,6 +48,7 @@ beforeEach(() => {
     googleClientSecret: true,
     googleRefreshToken: true,
     telegramBotToken: true,
+    ohmyseoAuth: true,
     yandexClientId: true,
     yandexClientSecret: true,
   });
@@ -58,6 +62,10 @@ beforeEach(() => {
   routes["accounts.campaigns"] = async () => [];
 });
 
+afterEach(() => {
+  cleanup();
+});
+
 async function openTab(name: string) {
   render(createElement(Page));
   fireEvent.click(await screen.findByRole("button", { name }));
@@ -65,7 +73,7 @@ async function openTab(name: string) {
 
 describe("accounts screen", () => {
   it("empty state links to oauth/start and shows the redirect URI", async () => {
-    await openTab("Accounts");
+    await openTab("Connections");
     const links = await screen.findAllByRole("link", { name: "Sign in with Yandex" });
     expect(links.length).toBeGreaterThan(0);
     for (const link of links) {
@@ -77,7 +85,7 @@ describe("accounts screen", () => {
 
   it("with lang=ru the sign-in text is Войти через Яндекс", async () => {
     document.documentElement.lang = "ru";
-    await openTab("Аккаунты");
+    await openTab("Подключения");
     const links = await screen.findAllByRole("link", { name: "Войти через Яндекс" });
     expect(links.length).toBeGreaterThan(0);
     expect(links[0].getAttribute("href")).toContain("/http/oauth/start");
@@ -88,9 +96,9 @@ describe("accounts screen", () => {
       { id: "ag1", login: "agency-login", isAgency: true, expiresAt: Date.now() + 86400000 },
     ];
     routes["accounts.clients"] = async () => [{ Login: "client-a", ClientInfo: "Shop" }];
-    await openTab("Accounts");
+    await openTab("Connections");
     expect(await screen.findByText("agency")).toBeTruthy();
-    fireEvent.click(screen.getByText("agency-login"));
+    fireEvent.click(screen.getAllByText("agency-login")[0]);
     await waitFor(() => expect(screen.getByText(/client-a/)).toBeTruthy());
     expect(calls).toContainEqual({ method: "accounts.clients", input: { accountId: "ag1" } });
   });
@@ -101,7 +109,7 @@ describe("accounts screen", () => {
       { label: "label-2", yandexLogin: "login2", isDefault: false, denied: true, imported: false },
     ];
     routes["ohmyseoImport"] = async () => ({ imported: ["label-1"] });
-    await openTab("Accounts");
+    await openTab("Connections");
     fireEvent.click(await screen.findByRole("button", { name: "Load from OhMySEO" }));
     expect(await screen.findByText(/label-1/)).toBeTruthy();
     expect(screen.getByText(/access closed/)).toBeTruthy();

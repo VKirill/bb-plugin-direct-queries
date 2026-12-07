@@ -1,16 +1,19 @@
 # Yandex Direct Panel (`bb-plugin-direct-queries`)
 
-A BB plugin (`direct-queries`, UI title «Панель Яндекс Директ») that automates Yandex Direct search-query auditing, negative-keyword management, RSYA placement filtering, search bid adjustments, keyword growth, account analytics, Google Sheets reporting, and change history tracking.
+A BB plugin (`direct-queries`, UI title «Панель Яндекс Директ») that serves as a full-width client management cabinet for Yandex Direct marketers: managing 2–10+ clients with persistent dossiers, hypothesis tracking («before / after» snapshots), a unified 3-stream changelog with time tracking, Yandex Metrika read-only integration, and automated night search-query auditing, negative-keyword management, RSYA placement filtering, search bid adjustments, keyword growth, and Google Sheets reporting.
 
 ## What it does
 
-- **Accounts and Authentication**: Connects Direct accounts via Yandex OAuth or the OhMySEO MCP gateway, supports agency client logins, and resolves API keys from plugin settings or BB Env Catalog. See [Accounts and Auth](docs/features/accounts-and-auth.md).
+- **Clients Cabinet & Agent Brief**: Organizes work around the `Client` entity (`active`, `onboarding`, `paused`, `archived`) with 1+ linked sites/projects, separate Direct and Metrika account bindings, a structured dossier (budget, target CPA, contacts, agreements, links, Markdown notes), and a single-command `bb direct-queries client brief` for AI agents. See [Clients Cabinet](docs/features/clients-cabinet.md).
+- **Hypotheses & Before/After Snapshots**: Tracks optimization hypotheses (`testing`, `worked`, `failed`, `cancelled`) with automatic or manual «before / after» metric snapshots from Direct and Metrika.
+- **Yandex Metrika (Read-Only)**: Lists available Metrika counters and goals via Yandex OAuth (`metrika:read`), binds counters to clients, resolves human-readable goal names in analytics, and shows visits/conversions/bounce rate.
+- **Accounts and Authentication**: Connects Direct and Metrika accounts via Yandex OAuth or the OhMySEO MCP gateway (Direct-only), supports agency client logins, and resolves API keys from plugin settings or BB Env Catalog. See [Accounts and Auth](docs/features/accounts-and-auth.md).
 - **Night Query Pipeline**: Pulls daily search-query reports, reads client decisions from Google Sheets, scores queries against each project's passport using Google `gemini-decision-1` (with TypeSafe Jev fallback), optionally checks Yandex SERP via XMLStock (`00–06` MSK), suggests compact negative phrases, and publishes formatted `YYYY-MM-DD` review tabs. See [Night Pipeline](docs/features/night-pipeline.md).
 - **Negative Keywords and Libraries**: Applies approved `"В минус"` decisions to campaign shared negative-keyword sets (`ПЗГО - <campaign>`), campaigns, ad groups, or individual keywords, removing conflicting active keywords when syncing shared sets. See [Negatives and Library](docs/features/negatives-and-library.md).
 - **RSYA Placements**: Scores ad-network placements using built-in templates (`safe`, `apps-and-games`, `strict`) plus passport `placement_rules`, publishes the `Площадки` tab, and excludes flagged sites in Direct up to the 1,000-site limit. See [RSYA Placements](docs/features/rsya-placements.md).
 - **Search Bids and Keyword Growth**: Adjusts search keyword bids every 6 hours along the auction traffic ladder (without touching campaign budgets) and promotes kept high-impression queries into ad-group keywords at `06:20` MSK. See [Bids and Keyword Growth](docs/features/bids-and-growth.md).
 - **Analytics and Reporting Sheets**: Provides per-account spend/click/conversion/CPA dashboards and campaign recommendations, maintains daily keyword statistics and dynamics tabs (`stats-sheet`), and builds collapsible multi-week spend trees (`weekly-tree`). See [Analytics and Sheets](docs/features/analytics-and-sheets.md).
-- **Change History**: Records every Direct mutation made by jobs, RPC, CLI, or agents with `before → after` values and syncs manual Direct UI edits hourly with 10-minute echo suppression. See [Change History](docs/features/change-history.md).
+- **Changelog & Work Tracking**: Combines Direct API/UI mutations (filtered by `clientLogin`), panel/dossier audit events, and manual/agent work logs (`durationMin` + category) with a «from — to» date range filter and period time summary. See [Change History](docs/features/change-history.md).
 
 ## Quick start
 
@@ -35,12 +38,10 @@ bb direct-queries status
 
 | Tab | Purpose |
 |---|---|
-| **Dashboard** | 7-day Moscow-time status grid per project/job, stage ledger drawer, and manual rerun trigger |
-| **Analytics** | Per-account and agency-client KPI totals, daily/campaign/goal breakdowns, and optimization alerts |
-| **Projects** | Built-in pipeline editor (passport, campaign filter, SERP, negatives level, schedule, RSYA placements, stats sheet, bids, keyword growth) and legacy job toggles |
-| **Accounts** | Yandex OAuth app credentials, redirect URI, connected accounts table, agency client browser, and OhMySEO import |
-| **Change history** | Filterable audit log (`job`, `rpc`, `cli`, `agent`, `direct`) with manual Direct sync refresh |
-| **Settings** | Secret status & input panel (`Keys`), Telegram bot toggle/chat ID, and morning summary schedule/command |
+| **Clients** | Portfolio table/cards with status, Direct/Metrika bindings, 7-day summary, automation health, active hypotheses, and last work date; clicking opens the 5-tab Client Card (Overview & Dossier, Hypotheses & Results, Changelog & Work, Analytics & Connections, Automations) |
+| **Automation Pulse** | 7-day Moscow-time status grid across all clients/projects, stage ledger drawer, and manual rerun trigger |
+| **Connections** | Yandex OAuth & OhMySEO accounts map with bound clients, Direct `clientLogin`s, and Metrika counters |
+| **Settings** | Secret status & input panel (`Keys`, including `ohmyseoAuth`), Telegram bot toggle/chat ID, and morning summary schedule/command |
 
 All scheduled hours run in `Europe/Moscow` (`MSK`). Project configuration keys, CLI commands, and RPC endpoints are documented in [API Reference](docs/api.md) and [Night Pipeline](docs/features/night-pipeline.md).
 

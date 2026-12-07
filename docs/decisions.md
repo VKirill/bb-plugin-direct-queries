@@ -91,6 +91,14 @@ Recorded architectural decisions derived from the implementation and git history
 **Consequences:** Eliminates lost updates in KV arrays and prevents overlapping Direct mutations during night runs, at the cost of queueing concurrent RPC/CLI calls behind an active in-process pipeline execution.
 **Sources:** `server.ts:622-630,912-1014`, `runner.ts:195-197`, `pipeline.ts:230-234,686-692`, `weekly-tree.ts:259-261`, `keyword-growth.ts:139-141`, commit `556ee09`.
 
+## 012. Client-centric cabinet with Structured Modules and read-only Metrika (`active`)
+
+**Context:** Marketers manage 2–10+ clients across multiple sites, separate Direct/Metrika accounts, manual/agent work, and optimization hypotheses, which did not fit a pipeline-only project list.
+**Decision:** Introduce `Client` as the top-level entity in `src/modules/clients/` with automatic KV-to-SQLite migration, a 3-stream changelog (`worklog`), hypothesis before/after snapshots (`hypotheses`), and read-only Yandex Metrika (`metrika`), while keeping `Project` as the automation/schedule unit.
+**Status:** active
+**Consequences:** Existing `bb direct-queries` CLI commands and KV schedules remain backward-compatible; new subsystems follow Structured Modules (`src/modules/<module>/`) without rewriting legacy root pipeline files.
+**Sources:** `src/modules/clients/`, `src/modules/worklog/`, `src/modules/hypotheses/`, `src/modules/metrika/`, `app.tsx`.
+
 <!-- lane-pilot:backlinks -->
 ## Referenced by
 

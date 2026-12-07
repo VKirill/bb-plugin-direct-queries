@@ -191,17 +191,21 @@ const ALL_CAMPAIGN_STATES = ["ON", "SUSPENDED", "OFF", "ENDED", "ARCHIVED", "CON
 
 export async function runAnalytics(
   client: Pick<DirectClient, "campaigns" | "campaignGoals" | "performanceReport">,
-  args: { from: string; to: string; goals?: number[] },
+  args: { from: string; to: string; goals?: number[]; campaignIds?: number[] },
 ): Promise<{ goals: number[]; summary: Summary; recommendations: Recommendation[] }> {
+  const allowedSet = args.campaignIds !== undefined ? new Set(args.campaignIds) : null;
   let goals = args.goals === undefined ? undefined : [...new Set(args.goals)].sort((a, b) => a - b);
   if (goals === undefined) {
     // The performance report covers every campaign state, so discovery must too.
     const campaigns = await client.campaigns({ states: ALL_CAMPAIGN_STATES });
-    const ids = campaigns.map((campaign) => campaign.Id);
+    const ids = campaigns
+      .map((campaign) => campaign.Id)
+      .filter((id) => !allowedSet || allowedSet.has(id));
     const discovered = ids.length ? await client.campaignGoals(ids) : new Map<number, number[]>();
     goals = [...new Set(ids.flatMap((id) => discovered.get(id) ?? []))].sort((a, b) => a - b);
   }
-  const rows = await client.performanceReport({ dateFrom: args.from, dateTo: args.to, goals });
+  const rawRows = await client.performanceReport({ dateFrom: args.from, dateTo: args.to, goals });
+  const rows = allowedSet ? rawRows.filter((r) => allowedSet.has(num(r.CampaignId ?? r.campaignId))) : rawRows;
   const summary = summarize(rows, goals);
   return { goals, summary, recommendations: recommend(summary) };
 }

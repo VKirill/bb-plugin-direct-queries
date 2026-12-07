@@ -12,6 +12,15 @@ describe("i18n", () => {
     expect(Object.keys(ru).sort()).toEqual(Object.keys(en).sort());
   });
 
+  it("all en and ru values are non-empty strings", () => {
+    for (const [key, value] of Object.entries(en)) {
+      expect(value.trim(), `en.${key}`).not.toBe("");
+    }
+    for (const [key, value] of Object.entries(ru)) {
+      expect(value.trim(), `ru.${key}`).not.toBe("");
+    }
+  });
+
   it("names the analytics tab in both locales", () => {
     expect(en.analyticsTab).toBe("Analytics");
     expect(ru.analyticsTab).toBe("Аналитика");

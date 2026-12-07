@@ -2,7 +2,7 @@
 title: Analytics, Statistics Sheet, and Weekly Spend Tree
 type: component
 created: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-07
 status: active
 confidence: medium
 tags: [analytics, stats-sheet, weekly-tree, google-sheets, reporting]
@@ -24,7 +24,7 @@ Computes per-account spend/click/conversion/CPA analytics and optimization recom
 
 ## Purpose
 
-Gives operators and agents quick account diagnostics (`analytics.ts`) alongside automated Google Sheets reporting tabs for daily keyword dynamics (`stats-sheet.ts`) and hierarchical week → campaign → query spend analysis (`weekly-tree.ts`).
+Gives operators and agents quick account diagnostics (`analytics.ts`) alongside automated Google Sheets reporting tabs for daily keyword dynamics (`stats-sheet.ts`) and hierarchical week → campaign → query spend analysis (`weekly-tree.ts`). When a client has a Yandex Metrika counter bound (`src/modules/metrika/`), `AnalyticsTab` also resolves human-readable goal names instead of numeric IDs and displays basic Metrika metrics (visits, conversions, bounce rate).
 
 ## How it works
 

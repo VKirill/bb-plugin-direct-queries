@@ -5,6 +5,7 @@ type NavRegistration = { id: string; title: string; icon: string; path: string }
 const registrations = vi.hoisted(() => ({ nav: [] as NavRegistration[] }));
 
 vi.mock("@get-bb/plugin-sdk/app", () => ({
+  experimental_Icon: () => null,
   definePluginApp: (
     setup: (app: { slots: { navPanel: (d: NavRegistration) => void } }) => void,
   ) => {
