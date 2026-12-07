@@ -38,17 +38,22 @@ describe("host entry", () => {
   let home: string;
   let work: string;
   let oldHome: string | undefined;
+  let oldUserProfile: string | undefined;
 
   beforeAll(() => {
     oldHome = process.env.HOME;
+    oldUserProfile = process.env.USERPROFILE;
     home = mkdtempSync(path.join(tmpdir(), "dq-home-"));
     work = mkdtempSync(path.join(tmpdir(), "dq-work-"));
     process.env.HOME = home;
+    process.env.USERPROFILE = home;
   });
 
   afterAll(() => {
     if (oldHome === undefined) delete process.env.HOME;
     else process.env.HOME = oldHome;
+    if (oldUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = oldUserProfile;
   });
 
   it("start returns a pid while the job runs; status reports the finished run", async () => {

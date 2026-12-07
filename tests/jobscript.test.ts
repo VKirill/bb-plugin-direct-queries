@@ -2,9 +2,13 @@ import { describe, it, expect } from "vitest";
 import { buildJobScript } from "../jobscript.ts";
 import type { Job, Stage } from "../model.ts";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
+const testSh = process.platform === "win32"
+  ? path.resolve(execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(), "../../../bin/sh.exe")
+  : "sh";
 
 const st = (id: string, command: string, extra: Partial<Stage> = {}): Stage => ({
   id,
@@ -34,7 +38,7 @@ const job = (stages: Stage[], prelude = ""): Job => ({
 function run(script: string, work: string): number {
   const file = path.join(work, "job.sh");
   writeFileSync(file, script);
-  const res = spawnSync("sh", [file], { cwd: work });
+  const res = spawnSync(testSh, [file], { cwd: work });
   return res.status ?? 1;
 }
 

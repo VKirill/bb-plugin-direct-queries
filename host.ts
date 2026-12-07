@@ -3,7 +3,7 @@ import {
   defineRpcContract,
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { spawn, execFile } from "node:child_process";
+import { spawn, execFile, execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -17,6 +17,20 @@ import os from "node:os";
 import path from "node:path";
 
 const SLUG = /^[A-Za-z0-9_-]{1,80}$/;
+
+let cachedPosixShell: string | null = null;
+function posixShell(): string {
+  if (cachedPosixShell) return cachedPosixShell;
+  if (process.platform !== "win32") return (cachedPosixShell = "/bin/sh");
+  try {
+    const candidate = path.resolve(
+      execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(),
+      "../../../bin/sh.exe",
+    );
+    if (existsSync(candidate)) return (cachedPosixShell = candidate);
+  } catch { /* fallback to sh on PATH */ }
+  return (cachedPosixShell = "sh");
+}
 
 export const hostContract = defineRpcContract({
   start: {
@@ -75,7 +89,7 @@ export default experimental_defineHostEntry({
       writeFileSync(jobSh, script, { mode: 0o755 });
       const out = openSync(path.join(dir, "job.out"), "a");
       const err = openSync(path.join(dir, "job.err"), "a");
-      const child = spawn("/bin/sh", [jobSh], {
+      const child = spawn(posixShell(), [jobSh], {
         cwd,
         detached: true,
         stdio: ["ignore", out, err],
@@ -139,7 +153,7 @@ export default experimental_defineHostEntry({
       writeFileSync(file, text);
       const cmd = command.replaceAll("{file}", sq(file));
       const exitCode = await new Promise<number>((resolve) => {
-        execFile("/bin/sh", ["-c", cmd], { timeout: 60000 }, (err) => {
+        execFile(posixShell(), ["-c", cmd], { timeout: 60000 }, (err) => {
           resolve(err === null ? 0 : typeof err.code === "number" ? err.code : 1);
         });
       });
