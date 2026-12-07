@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import Database from "better-sqlite3";
@@ -210,7 +211,7 @@ describe("passport CLI", () => {
 
     const project = fixturePipelineProject();
     await registrations.rpc!["projects.save"]({ project });
-    const file = "/tmp/dq3-passport-set.json";
+    const file = join(tmpdir(), "dq3-passport-set.json");
     writeFileSync(
       file,
       JSON.stringify({ ...project.pipeline!.profile, brand_policy: "свой бренд — целевой" }),

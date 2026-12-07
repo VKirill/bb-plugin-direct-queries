@@ -3,6 +3,7 @@ import { buildJobScript } from "../jobscript.ts";
 import type { Job, Stage } from "../model.ts";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 const st = (id: string, command: string, extra: Partial<Stage> = {}): Stage => ({
@@ -51,7 +52,7 @@ const DATE = "2026-11-03";
 
 describe("buildJobScript", () => {
   it("runs stages in order, counts rows, parses DQ_METRICS, exits 0", () => {
-    const work = mkdtempSync("/tmp/dq-js-");
+    const work = mkdtempSync(path.join(tmpdir(), "dq-js-"));
     const runDir = path.join(work, "run");
     mkdirSync(runDir);
     const script = buildJobScript(
@@ -77,7 +78,7 @@ describe("buildJobScript", () => {
   });
 
   it("optional failure is recorded and the job goes on, ending with exit 1", () => {
-    const work = mkdtempSync("/tmp/dq-js-");
+    const work = mkdtempSync(path.join(tmpdir(), "dq-js-"));
     const runDir = path.join(work, "run");
     mkdirSync(runDir);
     const script = buildJobScript(
@@ -97,7 +98,7 @@ describe("buildJobScript", () => {
   });
 
   it("required failure is recorded and no later stage runs", () => {
-    const work = mkdtempSync("/tmp/dq-js-");
+    const work = mkdtempSync(path.join(tmpdir(), "dq-js-"));
     const runDir = path.join(work, "run");
     mkdirSync(runDir);
     const script = buildJobScript(
@@ -117,7 +118,7 @@ describe("buildJobScript", () => {
   });
 
   it("catch-up reuses non-empty outputs without running the command", () => {
-    const work = mkdtempSync("/tmp/dq-js-");
+    const work = mkdtempSync(path.join(tmpdir(), "dq-js-"));
     const runDir = path.join(work, "run");
     mkdirSync(runDir);
     writeFileSync(path.join(work, `snap_${DATE}.tsv`), "h\nrow\n");
@@ -138,7 +139,7 @@ describe("buildJobScript", () => {
   });
 
   it("reuse stage runs when an output is missing or empty", () => {
-    const work = mkdtempSync("/tmp/dq-js-");
+    const work = mkdtempSync(path.join(tmpdir(), "dq-js-"));
     const runDir = path.join(work, "run");
     mkdirSync(runDir);
     writeFileSync(path.join(work, `snap_${DATE}.tsv`), "");
@@ -153,7 +154,7 @@ describe("buildJobScript", () => {
   });
 
   it("emptyStops with 0 data rows ends as no-shows, later stages skipped, exit 0", () => {
-    const work = mkdtempSync("/tmp/dq-js-");
+    const work = mkdtempSync(path.join(tmpdir(), "dq-js-"));
     const runDir = path.join(work, "run");
     mkdirSync(runDir);
     const script = buildJobScript(
@@ -172,7 +173,7 @@ describe("buildJobScript", () => {
   });
 
   it("no-shows keeps exit 1 when an earlier optional stage failed", () => {
-    const work = mkdtempSync("/tmp/dq-js-");
+    const work = mkdtempSync(path.join(tmpdir(), "dq-js-"));
     const runDir = path.join(work, "run");
     mkdirSync(runDir);
     const script = buildJobScript(
@@ -191,7 +192,7 @@ describe("buildJobScript", () => {
   });
 
   it("ignores a non-JSON DQ_METRICS line without breaking the JSONL", () => {
-    const work = mkdtempSync("/tmp/dq-js-");
+    const work = mkdtempSync(path.join(tmpdir(), "dq-js-"));
     const runDir = path.join(work, "run");
     mkdirSync(runDir);
     const script = buildJobScript(
@@ -206,7 +207,7 @@ describe("buildJobScript", () => {
   });
 
   it("JSON-escapes stderr lines with quotes and backslashes", () => {
-    const work = mkdtempSync("/tmp/dq-js-");
+    const work = mkdtempSync(path.join(tmpdir(), "dq-js-"));
     const runDir = path.join(work, "run");
     mkdirSync(runDir);
     const script = buildJobScript(
@@ -220,7 +221,7 @@ describe("buildJobScript", () => {
   });
 
   it("prelude exports reach every stage", () => {
-    const work = mkdtempSync("/tmp/dq-js-");
+    const work = mkdtempSync(path.join(tmpdir(), "dq-js-"));
     const runDir = path.join(work, "run");
     mkdirSync(runDir);
     const script = buildJobScript(

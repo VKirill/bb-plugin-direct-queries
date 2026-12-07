@@ -4,6 +4,7 @@ import { buildJobScript } from "../jobscript.ts";
 import type { Job, Stage } from "../model.ts";
 import entry from "../host.ts";
 import { mkdtempSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 const st = (id: string, command: string, extra: Partial<Stage> = {}): Stage => ({
@@ -40,8 +41,8 @@ describe("host entry", () => {
 
   beforeAll(() => {
     oldHome = process.env.HOME;
-    home = mkdtempSync("/tmp/dq-home-");
-    work = mkdtempSync("/tmp/dq-work-");
+    home = mkdtempSync(path.join(tmpdir(), "dq-home-"));
+    work = mkdtempSync(path.join(tmpdir(), "dq-work-"));
     process.env.HOME = home;
   });
 
